@@ -18,6 +18,8 @@ dist/
 *.pid
 node_*/
 data_*/
+result
+result-*
 
 # OS / Editor
 .DS_Store
