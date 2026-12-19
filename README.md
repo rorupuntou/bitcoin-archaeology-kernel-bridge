@@ -44,26 +44,24 @@ Compiling software written between 2009 and 2018 on modern Linux (GCC 13+, glibc
 
 ## 🛠️ Quick Start with Pinned Nix Flakes
 
-All historical environments are pinned in [`flake.nix`](flake.nix) + [`flake.lock`](flake.lock):
+All historical environments and declarative headless daemons are pinned in [`flake.nix`](flake.nix) + [`flake.lock`](flake.lock) using a **dual-input** Nix design (`nixpkgs` for modern tools and `nixpkgs-legacy` pinned to `nixos-24.05` so OpenSSL 1.1.1w, Boost 1.77, BDB 4.8, and Qt5 remain reproducibly cached even after `nixos-unstable` drops them):
 
 ```bash
-# Bitcoin v0.01 / v0.1 ALPHA (Satoshi Era Linux port)
-nix develop .#v0_1
+# Declarative headless daemons (built from official source with verified SHA-256)
+nix build .#bitcoind-v0_16_2   # Vulnerable to CVE-2018-17144 (for differential testing)
+nix build .#bitcoind-v0_16_3   # Patched against CVE-2018-17144
 
-# Bitcoin Core v0.8.0 (LevelDB Milestone)
-nix develop .#v0_8
+# Historical interactive devShells
+nix develop .#v0_1             # Bitcoin v0.01 / v0.1 ALPHA (Satoshi Era Linux port)
+nix develop .#v0_7             # Bitcoin Core v0.7.2 (Pre-LevelDB BDB 4.8 era)
+nix develop .#v0_8             # Bitcoin Core v0.8.0 (LevelDB Milestone)
+nix develop .#v0_9             # Bitcoin Core v0.9.3 (Autotools Transition)
+nix develop .#v0_10            # Bitcoin Core v0.10.4 (BIP-66 Strict DER Era)
+nix develop .#v0_16            # Bitcoin Core v0.16.3 (SegWit & Bech32 Milestone)
+nix develop .#kernel           # libbitcoinkernel Python/uv audit environment
 
-# Bitcoin Core v0.9.3 (Autotools Transition)
-nix develop .#v0_9
-
-# Bitcoin Core v0.10.4 (BIP-66 Strict DER Era)
-nix develop .#v0_10
-
-# Bitcoin Core v0.16.3 (SegWit & Bech32 Milestone)
-nix develop .#v0_16
-
-# libbitcoinkernel Python/uv audit environment
-nix develop .#kernel
+# Automated build-file & Nix toolchain detector prototype
+python3 tools/detect_toolchain.py /path/to/bitcoin-source --emit-nix
 ```
 
 *(Legacy `nix-shell nix/<version>/shell.nix` files remain available for non-flake setups.)*
@@ -115,6 +113,8 @@ In an earlier revision of this README, we summarized `ChainstateManager` cold in
 | **BIP-30 / BIP-34** (Duplicate coinbase TXIDs) | `#91,812`/`#91,842`, `#227,931` | Arbitrary coinbase `scriptSig` allowed UTXO overwrite | Enforces `CScriptNum(height)` (`0x035b7a03` at `#227,931`) |
 | **March 2013 BDB vs. LevelDB Fork** | `#225,430` (Mar 2013) | Pre-v0.8 exhausts `set_lk_max_locks(10000)` in BDB 4.8 | `v0.8+` (LevelDB) & `libbitcoinkernel`: `VALID` (`~16.5 ms`) |
 | **BIP-66 Strict DER (`DERSIG`)** | `#363,725` (Jul 2015) | `NONE` / `P2SH` (`v0.1`–`v0.9`): non-strict BER `VALID` | `P2SH \| DERSIG` / `ALL` (`v0.10+`): `INVALID` |
+| **CVE-2018-17144** (Duplicate inputs inflation) | Sep 2018 (`v0.14.0`–`v0.16.2`) | Skipped duplicate-input check during block connect | `v0.16.3+` & `libbitcoinkernel`: `INVALID / CONSENSUS` (`~0.04 ms`) |
+| **CVE-2010-5141** (`1 OP_RETURN` bug) | Jul 2010 (`v0.1`–`v0.3.0`) | Concatenated `scriptSig`+`scriptPubKey` exited `TRUE` | `v0.3.1+` & `libbitcoinkernel`: `INVALID` under `NONE` & `ALL` |
 
 ### How the `ScriptVerificationFlags` Matrix Works
 

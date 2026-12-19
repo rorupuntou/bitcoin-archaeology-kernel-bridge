@@ -4,7 +4,7 @@
     "v0_1_signed_int64_sum_sats": -997538,
     "kernel_mode": "INVALID",
     "kernel_result": "CONSENSUS",
-    "kernel_check_ms": 0.109
+    "kernel_check_ms": 0.114
   },
   {
     "vector": "BIP-30_BIP-34",
@@ -56,5 +56,19 @@
         "non_strict_ber": false
       }
     }
+  },
+  {
+    "vector": "CVE-2018-17144",
+    "affected_versions": "v0.14.0 - v0.16.2 (patched in v0.16.3)",
+    "kernel_mode": "INVALID",
+    "kernel_result": "CONSENSUS",
+    "kernel_check_ms": 0.04
+  },
+  {
+    "vector": "CVE-2010-5141",
+    "affected_versions": "v0.1.0 - v0.3.0 (patched in v0.3.1)",
+    "script_sig_hex": "516a",
+    "kernel_valid_under_none": false,
+    "kernel_valid_under_all": false
   }
 ]

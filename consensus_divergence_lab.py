@@ -248,6 +248,108 @@ def vector_4_bip66_strict_der():
     }
 
 
+def vector_5_cve_2018_17144():
+    """
+    Reproduces CVE-2018-17144 (September 2018 duplicate-input inflation bug):
+    Bitcoin Core v0.14.0 - v0.16.2 skipped CheckTransaction() duplicate-input
+    checks during block validation, allowing a miner to spend the same UTXO
+    twice inside one transaction (and inflate supply in v0.15.0 - v0.16.2).
+    """
+    coinbase_tx = (
+        struct.pack("<I", 1)
+        + b"\x01"
+        + b"\x00" * 32
+        + struct.pack("<I", 0xFFFFFFFF)
+        + b"\x04\x01\x02\x03\x04"
+        + struct.pack("<I", 0xFFFFFFFF)
+        + b"\x01"
+        + struct.pack("<Q", 50_0000_0000)
+        + b"\x01\x51"
+        + struct.pack("<I", 0)
+    )
+    # Two inputs referencing the exact same outpoint (txid=0x22*32, vout=0)
+    dup_outpoint = b"\x22" * 32 + struct.pack("<I", 0)
+    dup_input = dup_outpoint + b"\x01\x51" + struct.pack("<I", 0xFFFFFFFF)
+    dup_tx = (
+        struct.pack("<I", 1)
+        + b"\x02"
+        + dup_input
+        + dup_input
+        + b"\x01"
+        + struct.pack("<Q", 10_0000_0000)
+        + b"\x01\x51"
+        + struct.pack("<I", 0)
+    )
+    merkle_root = dsha256(dsha256(coinbase_tx) + dsha256(dup_tx))
+    header = (
+        struct.pack("<I", 1)
+        + b"\x00" * 32
+        + merkle_root
+        + struct.pack("<III", 1537228800, 0x1D00FFFF, 0)
+    )
+    raw_block = header + encode_varint(2) + coinbase_tx + dup_tx
+
+    t0 = time.perf_counter()
+    blk = Block(raw_block)
+    state = blk.check(ChainParameters(ChainType.MAINNET).consensus_params, BlockCheckFlags(0))
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+    assert state.validation_mode == ValidationMode.INVALID
+    print("[5/6] CVE-2018-17144 (Duplicate Inputs Inflation, v0.14.0 - v0.16.2 vs v0.16.3+):")
+    print(f"      libbitcoinkernel : {state.validation_mode.name} / {state.block_validation_result.name} in {elapsed_ms:.3f} ms")
+
+    return {
+        "vector": "CVE-2018-17144",
+        "affected_versions": "v0.14.0 - v0.16.2 (patched in v0.16.3)",
+        "kernel_mode": state.validation_mode.name,
+        "kernel_result": state.block_validation_result.name,
+        "kernel_check_ms": round(elapsed_ms, 3),
+    }
+
+
+def vector_6_cve_2010_5141():
+    """
+    Reproduces CVE-2010-5141 (July 2010 '1 OP_RETURN' spend-any-UTXO bug):
+    Prior to v0.3.1, scriptSig and scriptPubKey were concatenated and executed
+    together, so scriptSig = `OP_1 OP_RETURN` exited early with TRUE on the stack.
+    Modern Bitcoin Core & libbitcoinkernel execute scriptSig and scriptPubKey
+    separately, rejecting OP_RETURN even under ScriptVerificationFlags.NONE.
+    """
+    spk = ScriptPubkey(bytes.fromhex(PREV_SPK_P2PK_HEX))
+    # Minimal TX spending a P2PK UTXO with scriptSig = 0x51 (OP_1) 0x6a (OP_RETURN)
+    tx_op_return_hex = (
+        "01000000"
+        "01"
+        + "aa" * 32
+        + "00000000"
+        + "02516a"  # scriptSig: len=2, OP_1 (0x51), OP_RETURN (0x6a)
+        + "ffffffff"
+        + "01"
+        + struct.pack("<Q", 49_0000_0000).hex()
+        + "0151"
+        + "00000000"
+    )
+    tx_op_return = Transaction(bytes.fromhex(tx_op_return_hex))
+    txdata = pbk.script.PrecomputedTransactionData(
+        tx_op_return, [pbk.TransactionOutput(spk, 50_0000_0000)]
+    )
+
+    ok_none = bool(spk.verify(50_0000_0000, tx_op_return, txdata, 0, ScriptVerificationFlags.NONE))
+    ok_all = bool(spk.verify(50_0000_0000, tx_op_return, txdata, 0, ScriptVerificationFlags.ALL))
+    assert ok_none is False and ok_all is False
+
+    print("[6/6] CVE-2010-5141 (1 OP_RETURN Script Concatenation Bug, v0.1 - v0.3.0 vs v0.3.1+):")
+    print(f"      scriptSig=OP_1 OP_RETURN -> NONE: {ok_none} | ALL: {ok_all} (deterministically rejected)")
+
+    return {
+        "vector": "CVE-2010-5141",
+        "affected_versions": "v0.1.0 - v0.3.0 (patched in v0.3.1)",
+        "script_sig_hex": "516a",
+        "kernel_valid_under_none": ok_none,
+        "kernel_valid_under_all": ok_all,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Run the portable Bitcoin Consensus Divergence Lab against libbitcoinkernel."
@@ -273,6 +375,8 @@ def main():
         vector_2_bip30_bip34(),
         vector_3_march_2013_bdb_vs_leveldb(args.blocks_dir),
         vector_4_bip66_strict_der(),
+        vector_5_cve_2018_17144(),
+        vector_6_cve_2010_5141(),
     ]
 
     if args.report:

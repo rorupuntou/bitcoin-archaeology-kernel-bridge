@@ -3,9 +3,11 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Pinned NixOS 24.05 channel preserving OpenSSL 1.1.1w, Boost 1.77, BDB 4.8 & Qt5
+    nixpkgs-legacy.url = "github:NixOS/nixpkgs/nixos-24.05";
   };
 
-  outputs = { self, nixpkgs }:
+  outputs = { self, nixpkgs, nixpkgs-legacy }:
     let
       supportedSystems = [ "x86_64-linux" "aarch64-linux" ];
       forAllSystems = f:
@@ -13,20 +15,80 @@
           let
             pkgs = import nixpkgs {
               inherit system;
+            };
+            legacyPkgs = import nixpkgs-legacy {
+              inherit system;
               config = {
                 permittedInsecurePackages = [ "openssl-1.1.1w" ];
               };
             };
           in
-          f pkgs
+          f { inherit pkgs legacyPkgs; }
         );
     in
     {
-      devShells = forAllSystems (pkgs:
+      packages = forAllSystems ({ pkgs, legacyPkgs }:
+        let
+          mkHistoricalBitcoind016 = { version, rev, hash }:
+            legacyPkgs.stdenv.mkDerivation {
+              pname = "bitcoind";
+              inherit version;
+              src = legacyPkgs.fetchFromGitHub {
+                owner = "bitcoin";
+                repo = "bitcoin";
+                inherit rev hash;
+              };
+              nativeBuildInputs = with legacyPkgs; [
+                autoconf
+                automake
+                libtool
+                pkg-config
+                hexdump
+                which
+              ];
+              buildInputs = with legacyPkgs; [
+                boost177
+                openssl_1_1
+                libevent
+              ];
+              enableParallelBuilding = true;
+              # C++-only flags (GCC 13+ transitive includes & Boost 1.77 global placeholders)
+              CXXFLAGS = "-O2 -DBOOST_BIND_GLOBAL_PLACEHOLDERS -include boost/bind.hpp -include deque -include stdexcept -Wno-deprecated-declarations";
+              preConfigure = ''
+                ./autogen.sh
+              '';
+              configureFlags = [
+                "--without-gui"
+                "--disable-wallet"
+                "--disable-tests"
+                "--disable-bench"
+                "--with-boost-libdir=${legacyPkgs.boost177.out}/lib"
+              ];
+              meta = {
+                description = "Historical Bitcoin Core v${version} headless consensus daemon (for differential testing)";
+                mainProgram = "bitcoind";
+              };
+            };
+        in
+        {
+          bitcoind-v0_16_2 = mkHistoricalBitcoind016 {
+            version = "0.16.2";
+            rev = "v0.16.2";
+            hash = "sha256-SJfzTq5Bm0sdCXp49gMyUGO+/B7NuU121I94bUQRs9I=";
+          };
+          bitcoind-v0_16_3 = mkHistoricalBitcoind016 {
+            version = "0.16.3";
+            rev = "v0.16.3";
+            hash = "sha256-rY2r1EsWV3k/Mi4JRwiqGEXAUzI6RyPCVgY+pt3GQU8=";
+          };
+        }
+      );
+
+      devShells = forAllSystems ({ pkgs, legacyPkgs }:
         let
           qtPluginEnv = ''
-            export QT_PLUGIN_PATH="${pkgs.qt5.qtbase.bin}/${pkgs.qt5.qtbase.qtPluginPrefix}:${pkgs.qt5.qtwayland.bin}/${pkgs.qt5.qtbase.qtPluginPrefix}"
-            export QT_QPA_PLATFORM_PLUGIN_PATH="${pkgs.qt5.qtbase.bin}/${pkgs.qt5.qtbase.qtPluginPrefix}/platforms:${pkgs.qt5.qtwayland.bin}/${pkgs.qt5.qtbase.qtPluginPrefix}/platforms"
+            export QT_PLUGIN_PATH="${legacyPkgs.qt5.qtbase.bin}/${legacyPkgs.qt5.qtbase.qtPluginPrefix}:${legacyPkgs.qt5.qtwayland.bin}/${legacyPkgs.qt5.qtbase.qtPluginPrefix}"
+            export QT_QPA_PLATFORM_PLUGIN_PATH="${legacyPkgs.qt5.qtbase.bin}/${legacyPkgs.qt5.qtbase.qtPluginPrefix}/platforms:${legacyPkgs.qt5.qtwayland.bin}/${legacyPkgs.qt5.qtbase.qtPluginPrefix}/platforms"
           '';
         in
         {
@@ -53,15 +115,35 @@
             '';
           };
 
-          # Bitcoin Core v0.8.0 (LevelDB milestone)
-          v0_8 = pkgs.mkShell {
-            name = "bitcoin-v0.8.0";
-            buildInputs = with pkgs; [
+          # Bitcoin Core v0.7.2 (Pre-LevelDB BDB 4.8 era - March 2013 fork reproduction)
+          v0_7 = legacyPkgs.mkShell {
+            name = "bitcoin-v0.7.2";
+            buildInputs = with legacyPkgs; [
               gcc
               gnumake
               pkg-config
               boost177
-              openssl
+              openssl_1_1
+              db48
+              zlib
+            ];
+            shellHook = ''
+              echo "=== Bitcoin v0.7.2 (BDB 4.8 Pre-LevelDB Era) Build Environment ==="
+              echo "GCC: $(g++ --version | head -n 1)"
+              echo "OpenSSL: $(openssl version)"
+              echo "Berkeley DB: 4.8"
+            '';
+          };
+
+          # Bitcoin Core v0.8.0 (LevelDB milestone)
+          v0_8 = legacyPkgs.mkShell {
+            name = "bitcoin-v0.8.0";
+            buildInputs = with legacyPkgs; [
+              gcc
+              gnumake
+              pkg-config
+              boost177
+              openssl_1_1
               db48
               zlib
               qt5.qtbase
@@ -79,16 +161,16 @@
           };
 
           # Bitcoin Core v0.9.3 (Autotools transition)
-          v0_9 = pkgs.mkShell {
+          v0_9 = legacyPkgs.mkShell {
             name = "bitcoin-v0.9.3";
-            buildInputs = with pkgs; [
+            buildInputs = with legacyPkgs; [
               gcc
               gnumake
               autoconf
               automake
               libtool
               pkg-config
-              boost
+              boost177
               openssl_1_1
               db48
               zlib
@@ -105,23 +187,23 @@
               echo "GCC: $(g++ --version | head -n 1)"
               echo "OpenSSL: $(openssl version)"
               echo "Berkeley DB: 4.8"
-              export BOOST_LIB_DIR="${pkgs.boost.out}/lib"
-              export BOOST_INCLUDE_DIR="${pkgs.boost.dev}/include"
+              export BOOST_LIB_DIR="${legacyPkgs.boost177.out}/lib"
+              export BOOST_INCLUDE_DIR="${legacyPkgs.boost177.dev}/include"
               ${qtPluginEnv}
             '';
           };
 
           # Bitcoin Core v0.10.4 (BIP-66 Strict DER era)
-          v0_10 = pkgs.mkShell {
+          v0_10 = legacyPkgs.mkShell {
             name = "bitcoin-v0.10.4";
-            buildInputs = with pkgs; [
+            buildInputs = with legacyPkgs; [
               gcc
               gnumake
               autoconf
               automake
               libtool
               pkg-config
-              boost
+              boost177
               openssl_1_1
               db48
               zlib
@@ -138,23 +220,24 @@
               echo "GCC: $(g++ --version | head -n 1)"
               echo "OpenSSL: $(openssl version)"
               echo "Berkeley DB: 4.8"
-              export BOOST_LIB_DIR="${pkgs.boost.out}/lib"
-              export BOOST_INCLUDE_DIR="${pkgs.boost.dev}/include"
-              export PATH="${pkgs.qt5.qttools.dev}/bin:$PATH"
+              export BOOST_LIB_DIR="${legacyPkgs.boost177.out}/lib"
+              export BOOST_INCLUDE_DIR="${legacyPkgs.boost177.dev}/include"
+              export PATH="${legacyPkgs.qt5.qttools.dev}/bin:$PATH"
               ${qtPluginEnv}
             '';
           };
 
           # Bitcoin Core v0.16.3 (SegWit & Bech32 native milestone)
-          v0_16 = pkgs.mkShell {
+          v0_16 = legacyPkgs.mkShell {
             name = "bitcoin-v0.16.3";
-            buildInputs = with pkgs; [
+            buildInputs = with legacyPkgs; [
               glibc
               libx11
               libxcb
               libxkbcommon
               openssl_1_1
-              boost
+              boost177
+              libevent
               qt5.qtbase
               qt5.qtwayland
               db48
@@ -166,12 +249,12 @@
             shellHook = ''
               echo "=== Bitcoin Core v0.16.3 Reproducible Environment (Pinned Flake) ==="
               export QT_COMPOSE_CACHE_DIR=/tmp
-              export QT_XKB_CONFIG_ROOT="${pkgs.xkeyboard_config}/etc/X11/xkb"
-              export XKB_DEFAULT_ROOT="${pkgs.xkeyboard_config}/etc/X11/xkb"
+              export QT_XKB_CONFIG_ROOT="${legacyPkgs.xkeyboard_config}/etc/X11/xkb"
+              export XKB_DEFAULT_ROOT="${legacyPkgs.xkeyboard_config}/etc/X11/xkb"
               export QT_QPA_PLATFORM="''${QT_QPA_PLATFORM:-xcb}"
               ${qtPluginEnv}
-              export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath (with pkgs; [
-                glibc libx11 libxcb libxkbcommon openssl_1_1 boost qt5.qtbase db48 zlib fontconfig freetype
+              export LD_LIBRARY_PATH="${legacyPkgs.lib.makeLibraryPath (with legacyPkgs; [
+                glibc libx11 libxcb libxkbcommon openssl_1_1 boost177 libevent qt5.qtbase db48 zlib fontconfig freetype
               ])}:''${LD_LIBRARY_PATH:-}"
             '';
           };
