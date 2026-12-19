@@ -29,57 +29,95 @@
     {
       packages = forAllSystems ({ pkgs, legacyPkgs }:
         let
-          mkHistoricalBitcoind016 = { version, rev, hash }:
+          mkHistoricalBitcoin016 = { version, rev, hash, withGui ? false }:
             legacyPkgs.stdenv.mkDerivation {
-              pname = "bitcoind";
+              pname = if withGui then "bitcoin-qt" else "bitcoind";
               inherit version;
               src = legacyPkgs.fetchFromGitHub {
                 owner = "bitcoin";
                 repo = "bitcoin";
                 inherit rev hash;
               };
-              nativeBuildInputs = with legacyPkgs; [
+              nativeBuildInputs = (with legacyPkgs; [
                 autoconf
                 automake
                 libtool
                 pkg-config
                 hexdump
                 which
-              ];
-              buildInputs = with legacyPkgs; [
+              ]) ++ legacyPkgs.lib.optionals withGui (with legacyPkgs; [
+                qt5.wrapQtAppsHook
+                qt5.qttools
+              ]);
+              buildInputs = (with legacyPkgs; [
                 boost177
                 openssl_1_1
                 libevent
-              ];
+              ]) ++ legacyPkgs.lib.optionals withGui (with legacyPkgs; [
+                db48
+                protobuf_21
+                qrencode
+                qt5.qtbase
+                qt5.qtwayland
+                xkeyboard_config
+              ]);
               enableParallelBuilding = true;
               # C++-only flags (GCC 13+ transitive includes & Boost 1.77 global placeholders)
               CXXFLAGS = "-O2 -DBOOST_BIND_GLOBAL_PLACEHOLDERS -include boost/bind.hpp -include deque -include stdexcept -Wno-deprecated-declarations";
+              postPatch = legacyPkgs.lib.optionalString withGui ''
+                # Qt 5.15 removed transitive QPainterPath include from QPainter
+                sed -i '1i #include <QPainterPath>' src/qt/trafficgraphwidget.cpp
+              '';
               preConfigure = ''
                 ./autogen.sh
               '';
               configureFlags = [
-                "--without-gui"
-                "--disable-wallet"
                 "--disable-tests"
                 "--disable-bench"
                 "--with-boost-libdir=${legacyPkgs.boost177.out}/lib"
+              ] ++ (if withGui then [
+                "--with-gui=qt5"
+                "--with-incompatible-bdb"
+                "--with-qt-bindir=${legacyPkgs.qt5.qtbase.dev}/bin:${legacyPkgs.qt5.qttools.dev}/bin"
+              ] else [
+                "--without-gui"
+                "--disable-wallet"
+              ]);
+              qtWrapperArgs = legacyPkgs.lib.optionals withGui [
+                "--set-default QT_QPA_PLATFORM xcb"
+                "--set QT_XKB_CONFIG_ROOT ${legacyPkgs.xkeyboard_config}/etc/X11/xkb"
+                "--set XKB_DEFAULT_ROOT ${legacyPkgs.xkeyboard_config}/etc/X11/xkb"
               ];
               meta = {
-                description = "Historical Bitcoin Core v${version} headless consensus daemon (for differential testing)";
-                mainProgram = "bitcoind";
+                description = "Historical Bitcoin Core v${version} (${if withGui then "Qt5 GUI + BDB 4.8 wallet" else "headless consensus daemon"})";
+                mainProgram = if withGui then "bitcoin-qt" else "bitcoind";
               };
             };
         in
         {
-          bitcoind-v0_16_2 = mkHistoricalBitcoind016 {
+          bitcoind-v0_16_2 = mkHistoricalBitcoin016 {
             version = "0.16.2";
             rev = "v0.16.2";
             hash = "sha256-SJfzTq5Bm0sdCXp49gMyUGO+/B7NuU121I94bUQRs9I=";
+            withGui = false;
           };
-          bitcoind-v0_16_3 = mkHistoricalBitcoind016 {
+          bitcoind-v0_16_3 = mkHistoricalBitcoin016 {
             version = "0.16.3";
             rev = "v0.16.3";
             hash = "sha256-rY2r1EsWV3k/Mi4JRwiqGEXAUzI6RyPCVgY+pt3GQU8=";
+            withGui = false;
+          };
+          bitcoin-qt-v0_16_2 = mkHistoricalBitcoin016 {
+            version = "0.16.2";
+            rev = "v0.16.2";
+            hash = "sha256-SJfzTq5Bm0sdCXp49gMyUGO+/B7NuU121I94bUQRs9I=";
+            withGui = true;
+          };
+          bitcoin-qt-v0_16_3 = mkHistoricalBitcoin016 {
+            version = "0.16.3";
+            rev = "v0.16.3";
+            hash = "sha256-rY2r1EsWV3k/Mi4JRwiqGEXAUzI6RyPCVgY+pt3GQU8=";
+            withGui = true;
           };
         }
       );
