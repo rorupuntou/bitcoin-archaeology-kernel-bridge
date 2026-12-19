@@ -1,0 +1,60 @@
+[
+  {
+    "vector": "CVE-2010-5139",
+    "v0_1_signed_int64_sum_sats": -997538,
+    "kernel_mode": "INVALID",
+    "kernel_result": "CONSENSUS",
+    "kernel_check_ms": 0.109
+  },
+  {
+    "vector": "BIP-30_BIP-34",
+    "collision_pairs": [
+      {
+        "blocks": [
+          91812,
+          91842
+        ],
+        "txid_prefix": "d5d27987"
+      },
+      {
+        "blocks": [
+          91722,
+          91880
+        ],
+        "txid_prefix": "e3bf3d07"
+      }
+    ],
+    "bip34_activation_height": 227931,
+    "bip34_cscriptnum_hex": "035b7a03"
+  },
+  {
+    "vector": "MARCH_2013_BDB_VS_LEVELDB",
+    "block_height": 225430,
+    "block_hash": "00000000000001c108384350f74090433e7fcf79a606b8e797f065b130575932",
+    "bdb_max_locks_v0_1_to_v0_7": 10000,
+    "live_block_validated": false
+  },
+  {
+    "vector": "BIP-66_STRICT_DER",
+    "canonical_txid": "d71fd2f64c0b34465b7518d240c00e83f6a5b10138a7079d1252858fe7e6b577",
+    "ber_malleated_txid": "be713ae50cea1cb552c0e461587031a7010878f18e231eb704012c8b36449e71",
+    "flag_matrix": {
+      "v0.1_NONE": {
+        "canonical_der": true,
+        "non_strict_ber": true
+      },
+      "v0.6_P2SH": {
+        "canonical_der": true,
+        "non_strict_ber": true
+      },
+      "v0.10_P2SH_DERSIG": {
+        "canonical_der": true,
+        "non_strict_ber": false
+      },
+      "v22_ALL": {
+        "canonical_der": true,
+        "non_strict_ber": false
+      }
+    }
+  }
+]

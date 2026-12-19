@@ -1,0 +1,29 @@
+# Bitcoin v0.01 / v0.1 ALPHA Linux Makefile
+# Builds both the wxWidgets 3.2 GTK GUI (`bitcoin`) and headless daemon (`bitcoind`)
+CXX ?= g++
+CXXFLAGS = -O3 -Wformat -Wno-error=format-security -Wno-deprecated-declarations -Wno-write-strings -Wno-literal-suffix
+WX_CXXFLAGS = $(shell wx-config --cxxflags 2>/dev/null) $(shell pkg-config --cflags glib-2.0 2>/dev/null)
+WX_LIBS = $(shell wx-config --libs richtext,html,core,base 2>/dev/null) $(shell pkg-config --libs glib-2.0 2>/dev/null)
+LIBS = -lcrypto -lssl -ldb_cxx -lpthread
+
+COMMON_OBJS_GUI = util.o script.o db.o net.o main.o market.o sha.o irc.o ui.o uibase.o
+COMMON_OBJS_CLI = util.cli.o script.cli.o db.cli.o net.cli.o main.cli.o market.cli.o sha.cli.o irc.cli.o bitcoind.cli.o
+
+all: ../bitcoin ../bitcoind
+
+# Headless daemon build
+%.cli.o: %.cpp
+	$(CXX) -c $(CXXFLAGS) -DBITCOIND=1 $< -o $@
+
+../bitcoind: $(COMMON_OBJS_CLI)
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LIBS)
+
+# GUI application build
+%.o: %.cpp
+	$(CXX) -c $(CXXFLAGS) -D__WXGTK__ $(WX_CXXFLAGS) $< -o $@
+
+../bitcoin: $(COMMON_OBJS_GUI)
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(WX_LIBS) $(LIBS)
+
+clean:
+	rm -f *.o *.cli.o ../bitcoin ../bitcoind

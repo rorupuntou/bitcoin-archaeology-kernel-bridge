@@ -1,154 +1,147 @@
 # 🏛️ Bitcoin Archaeological Suite & libbitcoinkernel Consensus Bridge
 
-An open-source, mathematically reproducible research environment to compile and run historical Bitcoin nodes (**v0.01/v0.1**, **v0.8.0**, **v0.9.3**, and **v0.10.4**) natively on modern Linux systems (bare-metal, no VMs, no containers) using **Nix**, and to audit historical consensus evolution directly against Bitcoin Core's next-generation consensus engine: **`libbitcoinkernel`**.
+An open-source, reproducible research environment to compile and run historical Bitcoin nodes (**v0.01/v0.1**, **v0.8.0**, **v0.9.3**, **v0.10.4**, and **v0.16.3**) natively on modern Linux systems (bare-metal, no VMs, no containers) using **Nix Flakes**, and to audit historical consensus evolution directly against Bitcoin Core's next-generation consensus engine: **`libbitcoinkernel`**.
 
 ---
 
 ## 📂 Repository Structure
 
 ```text
-├── shell.nix                      # Nix environment for Bitcoin v0.01 / v0.1 ALPHA (Satoshi Era)
-├── bitcoin                        # Compiled native Linux binary for Bitcoin v0.01 / v0.1
-├── gui_01.sh                      # Launch script for v0.01/v0.1 GUI under modern Wayland / Hyprland
-├── bitcoin_0.8/
-│   ├── shell.nix                  # Pinned Nix shell (Boost 1.77, Berkeley DB 4.8, OpenSSL, Qt5)
-│   └── bitcoin-0.8.0/             # Bitcoin Core v0.8.0 source code
-├── bitcoin_0.9/
-│   ├── shell.nix                  # Pinned Nix shell (OpenSSL 1.1.1w, BDB 4.8, Qt5 Wayland)
-│   └── bitcoin-0.9.3/             # Bitcoin Core v0.9.3 source code
-├── bitcoin_0.10/
-│   ├── shell.nix                  # Pinned Nix shell (OpenSSL 1.1.1w, BDB 4.8, Qt5 Wayland)
-│   └── bitcoin-0.10.4/            # Bitcoin Core v0.10.4 source code
-├── node_08/                       # Isolated data directory for v0.8.0 (contains blk0001.dat)
-├── node_09/                       # Isolated data directory for v0.9.3
-├── node_010/                      # Isolated data directory for v0.10.4
-├── historical_kernel_auditor.py   # Ingests raw blk0001.dat directly into libbitcoinkernel in 40ms
-├── test_bip_consensus_rules.py    # Audits consensus script flags (v0.1 NONE -> Taproot ALL)
-├── test_kernel_dat_pipeline.py    # Pipeline unit test for parsing raw .dat blocks into C++ kernel
-├── kernel_consensus_audit_report.json # Exported JSON audit report from libbitcoinkernel execution
-└── readme.txt                     # Original Bitcoin v0.01 ALPHA README by Satoshi Nakamoto (2009)
+├── flake.nix                          # Unified Nix Flake (pinned devShells: v0_1, v0_8, v0_9, v0_10, v0_16, kernel)
+├── flake.lock                         # Pinned nixpkgs revision for reproducible environments
+├── shell.nix                          # Legacy Nix shell for Bitcoin v0.01 / v0.1 ALPHA
+├── nix/
+│   ├── v0.1/makefile.unix             # Dedicated Linux Makefile for Bitcoin v0.1 (wxWidgets 3.2 GUI + bitcoind)
+│   ├── v0.8/shell.nix                 # Bitcoin Core v0.8.0 (Boost 1.77, BDB 4.8, OpenSSL, Qt5)
+│   ├── v0.9/shell.nix                 # Bitcoin Core v0.9.3 (OpenSSL 1.1.1w, BDB 4.8, Qt5 Wayland)
+│   ├── v0.10/shell.nix                # Bitcoin Core v0.10.4 (OpenSSL 1.1.1w, BDB 4.8, Qt5 Wayland)
+│   └── v0.16/shell.nix                # Bitcoin Core v0.16.3 (SegWit / Bech32, OpenSSL 1.1.1w, Qt5 XCB/Wayland)
+├── docs/
+│   └── v0.1-linux-port.md             # Technical breakdown of v0.1 Win32 -> Linux portability patches
+├── scripts/                           # Portable GUI launchers (gui_01.sh, gui_08.sh, gui_09.sh, gui_010.sh, gui_16.sh)
+├── fixtures/                          # Minimal self-contained historical fixtures (sample_blk0001.dat, block281.hex)
+├── historical_kernel_auditor.py       # Dual-mode libbitcoinkernel auditor with granular parse / init / validate timers
+├── consensus_divergence_lab.py        # Reproduces CVE-2010-5139, BIP-30/34, Mar 2013 BDB fork & BIP-66 Strict DER
+├── test_bip_consensus_rules.py        # Live C++ ScriptVerificationFlags matrix (v0.1 NONE -> Taproot ALL)
+├── test_kernel_dat_pipeline.py        # Pipeline verification for raw .dat block ingestion
+├── test/test_historical_consensus.py  # Pytest regression suite (10 passing tests)
+└── SATOSHI_README.txt                 # Original Bitcoin v0.01 ALPHA README by Satoshi Nakamoto (2009)
 ```
 
 ---
 
 ## ⚡ The Challenge: Solving 15+ Years of "Bitrot"
 
-Compiling software written between 2009 and 2015 on modern Linux (GCC 13+, glibc 2.38+, OpenSSL 3.x) typically fails due to:
-1. **OpenSSL 3.0+ API Breaches:** Early Bitcoin relied extensively on OpenSSL internals for BIGNUM arithmetic, ECDSA signatures, and hashing, APIs which have been deprecated or completely stripped in modern distributions.
-2. **Berkeley DB (BDB 4.8) Bitrot:** Critical for wallet and pre-v0.8 block index serialization; incompatible with modern glibc POSIX mutexes and strict C++ compiler flags without explicit patch configurations.
-3. **C++98 to C++20 Drift:** Deprecated idioms, non-narrowing conversions, and raw pointer semantics that cause immediate build aborts in modern compilers.
-4. **Desktop GUI Migration (X11 to Wayland / Hyprland):** Legacy wxWidgets 2.8 and early Qt4/Qt5 interfaces failing to locate rendering platform plugins.
+Compiling software written between 2009 and 2018 on modern Linux (GCC 13+, glibc 2.38+, OpenSSL 3.x) typically fails due to:
+1. **OpenSSL 1.1+ / 3.0+ API Breaches:** Early Bitcoin relied on non-opaque `BIGNUM` structs and OpenSSL ECDSA/hashing internals deprecated or removed in modern distributions.
+2. **Berkeley DB (BDB 4.8) Bitrot:** Critical for wallet and pre-v0.8 block index serialization; incompatible with modern glibc POSIX mutexes and strict C++ compiler flags without explicit configuration.
+3. **C++98 to C++20 Drift:** Deprecated idioms, non-narrowing conversions, and raw pointer semantics that cause build aborts in modern compilers.
+4. **Desktop GUI Migration (X11 to Wayland / Hyprland):** Legacy wxWidgets 2.8 and Qt4/Qt5 interfaces failing to locate rendering platform plugins.
 
-Nix provides **deterministic isolation**: it pins exact binary toolchains, cryptographic libraries, and platform plugins bare-metal without the virtualization overhead of VMs or Docker.
-
----
-
-## 🛠️ Step-by-Step Compilation & Run Instructions
-
-### 1. Bitcoin v0.01 / v0.1 ALPHA (Satoshi Era)
-```bash
-# Enter the Satoshi build environment
-nix-shell shell.nix
-
-# Compile the native Satoshi client
-make -f src/makefile.unix -j$(nproc)
-
-# Launch GUI under modern Wayland / Hyprland (XWayland bridge configured)
-./gui_01.sh
-```
-
-### 2. Bitcoin Core v0.8.0 (The LevelDB Milestone)
-```bash
-cd bitcoin_0.8
-nix-shell shell.nix
-
-cd bitcoin-0.8.0/src
-make -f makefile.unix -j$(nproc) USE_UPNP=
-
-# To build the Qt GUI:
-cd ..
-qmake bitcoin-qt.pro USE_UPNP=
-make -j$(nproc)
-
-# Run daemon or GUI:
-cd ../..
-./gui_08.sh
-```
-
-### 3. Bitcoin Core v0.9.3 (Autotools & BIP-65 Era)
-```bash
-cd bitcoin_0.9
-nix-shell shell.nix
-
-cd bitcoin-0.9.3
-./autogen.sh
-./configure --with-incompatible-bdb --with-gui=qt5
-make -j$(nproc)
-
-# Launch GUI:
-cd ../..
-./gui_09.sh
-```
-
-### 4. Bitcoin Core v0.10.4 (BIP-66 Strict DER Era)
-```bash
-cd bitcoin_0.10
-nix-shell shell.nix
-
-cd bitcoin-0.10.4
-./autogen.sh
-./configure --with-incompatible-bdb --with-gui=qt5
-make -j$(nproc)
-
-# Launch GUI:
-cd ../..
-./gui_010.sh
-```
+> **Note on Bitcoin v0.1 on Linux:** Bitcoin v0.1.0 (January 2009) was strictly a **Windows (`WIN32`)** codebase. Compiling it natively on Linux required targeted OS/OpenSSL/wxWidgets portability patches while keeping all consensus logic untouched. See [`docs/v0.1-linux-port.md`](docs/v0.1-linux-port.md) for the exact file-by-file breakdown.
 
 ---
 
-## 🔬 Archaeological Discoveries & Protocol Curiosities
+## 🛠️ Quick Start with Pinned Nix Flakes
 
-During our native builds and raw block inspections, we verified several critical protocol transitions:
+All historical environments are pinned in [`flake.nix`](flake.nix) + [`flake.lock`](flake.lock):
 
-### 1. The BDB to LevelDB Fork (The March 2013 v0.8 Incident)
-Prior to v0.8, the block database was stored in Berkeley DB (`blkindex.dat`). BDB had hardcoded limits on the number of simultaneous locks (configured by default to a conservative threshold). When miners upgraded to v0.8 (which introduced Google's LevelDB for chainstate and block index storage), a block with a large number of transaction inputs was mined. v0.8 accepted it, but older v0.7 nodes locked up inside BDB, causing an unintended consensus fork. By running v0.8 with BDB 4.8 and LevelDB side-by-side in Nix, this divergence can be reproduced and tested deterministically.
+```bash
+# Bitcoin v0.01 / v0.1 ALPHA (Satoshi Era Linux port)
+nix develop .#v0_1
 
-### 2. Pre-BIP-34 Coinbase Scripts & TXID Collisions (BIP-30 / BIP-34)
-In Bitcoin v0.1 through v0.7, miners were permitted to write arbitrary bytes into the coinbase `scriptSig` (e.g. text like Satoshi's famous *The Times 03/Jan/2009 Chancellor on brink of second bailout for banks*, or arbitrary nonces). Because there was no requirement to include the block height, identical coinbase transactions occurred (notably Block #91,812 and Block #91,842), which overwrote previous unspent transaction outputs. BIP-34 resolved this permanently at Block 227,931 by mandating that the block height must be serialized as the first push in the coinbase `scriptSig`.
+# Bitcoin Core v0.8.0 (LevelDB Milestone)
+nix develop .#v0_8
 
-### 3. Dominance of P2PK (Pay-to-Public-Key)
-Blocks mined in early epochs almost exclusively paid rewards to raw 65-byte uncompressed public keys (`0x41 0x04... 0xac OP_CHECKSIG`) rather than today's P2PKH, P2WPKH (SegWit), or P2TR (Taproot) addresses.
+# Bitcoin Core v0.9.3 (Autotools Transition)
+nix develop .#v0_9
+
+# Bitcoin Core v0.10.4 (BIP-66 Strict DER Era)
+nix develop .#v0_10
+
+# Bitcoin Core v0.16.3 (SegWit & Bech32 Milestone)
+nix develop .#v0_16
+
+# libbitcoinkernel Python/uv audit environment
+nix develop .#kernel
+```
+
+*(Legacy `nix-shell nix/<version>/shell.nix` files remain available for non-flake setups.)*
 
 ---
 
 ## 🚀 The Bridge to 2026: `libbitcoinkernel`
 
-Rather than remaining confined to legacy daemons, this repository includes an audit bridge connecting historical block databases directly to Bitcoin Core's next-generation consensus engine: **`libbitcoinkernel`**.
-
-Using `py-bitcoinkernel` (`pbk`), we load historical `blk0001.dat` files into an isolated C++ `ChainstateManager` in **44 milliseconds**:
+This repository connects historical Bitcoin block data directly to Bitcoin Core's C++20 consensus library (**`libbitcoinkernel`**) via `py-bitcoinkernel` (`pbk`).
 
 ```bash
-# Run the consensus auditor
+# Run the historical consensus auditor (portable fixture mode, granular timers)
 uv run --with py-bitcoinkernel python3 historical_kernel_auditor.py
 
-# Run the BIP consensus rules and script verification suite
+# Stream a real Mainnet blocks/ directory (e.g., all 32,490 blocks of Year 2009)
+uv run --with py-bitcoinkernel python3 historical_kernel_auditor.py \
+  --blocks-dir /path/to/bitcoin/blocks --max-height 32489
+
+# Run the live ScriptVerificationFlags matrix (canonical DER vs non-strict BER)
 uv run --with py-bitcoinkernel python3 test_bip_consensus_rules.py
+
+# Run the Consensus Divergence Lab (CVE-2010-5139, BIP-30/34, Mar 2013 BDB fork, BIP-66)
+uv run --with py-bitcoinkernel python3 consensus_divergence_lab.py
+
+# Run the full pytest regression suite
+uv run --with py-bitcoinkernel --with pytest pytest -v
 ```
 
-### Auditing Results:
-* **Genesis Anchor:** Verified Block #0 (`000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f`) in C++ memory.
-* **Block 1 Ingestion:** Validated and connected Block #1 (`000000007b5c78bb...`) directly from raw disk bytes, advancing active tip height to 1.
-* **Orphan Header Rejection:** Ingested historical Block #281 without its parent (Block #280); `libbitcoinkernel` strictly rejected the header with `BLOCK_RESULT_MISSING_PREV`, validating isolated chain integrity.
-* **Script Verification Flags Matrix:** Evaluated the consensus progression:
-  * v0.1 (Satoshi Era): `ScriptVerificationFlags.NONE (0x0)`
-  * v0.6 (BIP-16 P2SH): `ScriptVerificationFlags.P2SH (0x1)`
-  * v0.10 (BIP-66 DERSIG): `ScriptVerificationFlags.P2SH | DERSIG (0x5)`
-  * v0.12 (BIP-65/112 CLTV & CSV): `0x605`
-  * v0.13.1 (BIP-141 SegWit): `WITNESS (0x805)`
-  * Bitcoin Core 22.0+ (BIP-341 Taproot): `ALL (0x20e15)`
+### Transparent Benchmark Breakdown
+
+In an earlier revision of this README, we summarized `ChainstateManager` cold initialization as *"loading `blk0001.dat` in 44 ms"*. To be strictly accurate, [`historical_kernel_auditor.py`](historical_kernel_auditor.py) now separates all three stages with `time.perf_counter()`:
+
+1. **`.dat` Read & Framing (`dat_parse_ms`):** Reads raw blocks from disk (`~0.015 ms` for the 519-byte fixture).
+2. **`ChainstateManager` Cold Start (`chainman_init_ms`):** Calls `pbk.load_chainman(tmpdir, ChainType.MAINNET)` (`~26–44 ms`). **This is fixed C++ initialization overhead and is independent of `.dat` file size or block count.**
+3. **Kernel Validation (`validation_ms`):** Connects headers/full blocks into `ChainstateManager`:
+   * **Fixture mode (`sample_blk0001.dat` + orphan `#281`):** `~0.25 ms`.
+   * **Full Year 2009 Mainnet (`#0` → `#32,489`, `32,490` blocks via `--blocks-dir` in `/dev/shm`):** `~1.12 seconds` (`~29,000 blocks/sec`).
+   * **Mainnet Block `#225,430` (March 2013 BDB fork block, `249 KB`, `797 TXs`, `1,111 inputs`):** `~16.5 ms`.
+
+---
+
+## 🧪 Consensus Divergence Matrix & Script Verification Flags
+
+[`consensus_divergence_lab.py`](consensus_divergence_lab.py) and [`test_bip_consensus_rules.py`](test_bip_consensus_rules.py) evaluate real historical consensus boundaries directly in `libbitcoinkernel`:
+
+| Incident / Soft Fork | Block / Era | Pre-Fork Behavior | Post-Fork / `libbitcoinkernel` Verdict |
+| :--- | :--- | :--- | :--- |
+| **CVE-2010-5139** (`int64` overflow, 184.46B BTC) | `#74,638` (Aug 2010) | `v0.1` `GetValueOut()` wraps to `-997,538 sats` | `INVALID / CONSENSUS` in `~0.1 ms` |
+| **BIP-30 / BIP-34** (Duplicate coinbase TXIDs) | `#91,812`/`#91,842`, `#227,931` | Arbitrary coinbase `scriptSig` allowed UTXO overwrite | Enforces `CScriptNum(height)` (`0x035b7a03` at `#227,931`) |
+| **March 2013 BDB vs. LevelDB Fork** | `#225,430` (Mar 2013) | Pre-v0.8 exhausts `set_lk_max_locks(10000)` in BDB 4.8 | `v0.8+` (LevelDB) & `libbitcoinkernel`: `VALID` (`~16.5 ms`) |
+| **BIP-66 Strict DER (`DERSIG`)** | `#363,725` (Jul 2015) | `NONE` / `P2SH` (`v0.1`–`v0.9`): non-strict BER `VALID` | `P2SH \| DERSIG` / `ALL` (`v0.10+`): `INVALID` |
+
+### How the `ScriptVerificationFlags` Matrix Works
+
+`libbitcoinkernel` exposes Bitcoin's script interpreter as a parameterized C ABI call:
+
+```python
+txdata = pbk.script.PrecomputedTransactionData(tx, [pbk.TransactionOutput(spk, amount)])
+valid = spk.verify(amount, tx, txdata, input_index=0, flags=flags)
+```
+
+Passing different bitmask combinations lets us run the **exact same transaction** under every historical soft-fork era:
+* `0x000000` (`NONE`) — Satoshi v0.1 (2009)
+* `0x000001` (`P2SH`) — BIP-16 (2012)
+* `0x000005` (`P2SH | DERSIG`) — BIP-66 (2015)
+* `0x000605` (`+ CHECKLOCKTIMEVERIFY | CHECKSEQUENCEVERIFY`) — BIP-65 / BIP-112 (2016)
+* `0x000805` (`+ WITNESS`) — BIP-141 SegWit (2017)
+* `0x020e15` (`ALL`, including Taproot — requires `PrecomputedTransactionData` spent outputs) — BIP-341 (2021+)
+
+---
+
+## 🗺️ Roadmap (Phase 2)
+
+Informed by community feedback on Bitcointalk:
+* **Automated Toolchain Discovery:** Parse historical build files (`makefile.unix`, `configure.ac`, `CMakeLists.txt`, `depends/`) to generate Nix derivations automatically instead of hand-pinning each release.
+* **Later Bitcoin Core Releases on Nix:** Extend pinned Nix coverage across v0.17–v28+ (where Boost, Qt5/Qt6, BDB, and CMake transitions introduce similar bitrot).
 
 ---
 
 ## 📜 License
-Distributed under the MIT License. See `license.txt` for the original Satoshi Nakamoto license text.
+Distributed under the MIT License. See [`LICENSE`](LICENSE) for details.

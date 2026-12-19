@@ -31,7 +31,10 @@ from pbk import (
     ValidationMode,
     load_chainman,
 )
-from pbk.util.exc import ProcessBlockHeaderException
+try:
+    from pbk.exceptions import ProcessBlockHeaderException
+except ImportError:
+    from pbk.util.exc import ProcessBlockHeaderException
 
 # ------------------------------------------------------------------------------
 # Test Vectors (Pure in-memory hex constants, zero external file dependencies)
