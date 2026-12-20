@@ -51,6 +51,64 @@
             '';
           };
 
+          mkHistoricalBitcoinPreAutotools = { version, rev, hash, description }:
+            legacyPkgs.stdenv.mkDerivation {
+              pname = "bitcoind";
+              inherit version;
+              src = legacyPkgs.fetchFromGitHub {
+                owner = "bitcoin";
+                repo = "bitcoin";
+                inherit rev hash;
+              };
+              nativeBuildInputs = [ legacyPkgs.pkg-config ];
+              buildInputs = [
+                legacyPkgs.boost177
+                legacyPkgs.db48
+                legacyPkgs.zlib
+                openssl_1_0_2u
+              ];
+              enableParallelBuilding = true;
+              # Minimal glibc 2.39 + Boost 1.77 portability fixes (zero consensus/BDB/OpenSSL edits)
+              postPatch = ''
+                # glibc 2.38+ provides strlcpy/strlcat in <string.h>
+                cat > src/strlcpy.h <<'EOF'
+                #ifndef BITCOIN_STRLCPY_H
+                #define BITCOIN_STRLCPY_H
+                #include <string.h>
+                #endif
+                EOF
+
+                substituteInPlace src/net.cpp \
+                  --replace-fail "array<int, THREAD_MAX>" "boost::array<int, THREAD_MAX>"
+
+                substituteInPlace src/bitcoinrpc.cpp \
+                  --replace-fail "ssl::context context(io_service, ssl::context::sslv23);" "ssl::context context(ssl::context::sslv23);" \
+                  --replace-fail "context.impl()" "context.native_handle()" \
+                  --replace-fail "acceptor->get_io_service()" "static_cast<boost::asio::io_context&>(acceptor->get_executor().context())" \
+                  --replace-fail "stream.get_io_service()" "static_cast<boost::asio::io_context&>(stream.get_executor().context())"
+              '';
+              buildPhase = ''
+                mkdir -p src/obj
+                make -C src -f makefile.unix -j$NIX_BUILD_CORES \
+                  USE_UPNP=- \
+                  BOOST_INCLUDE_PATH=${legacyPkgs.boost177.dev}/include \
+                  BOOST_LIB_PATH=${legacyPkgs.boost177.out}/lib \
+                  BDB_INCLUDE_PATH=${legacyPkgs.db48.dev}/include \
+                  BDB_LIB_PATH=${legacyPkgs.db48.out}/lib \
+                  OPENSSL_INCLUDE_PATH=${openssl_1_0_2u}/include \
+                  OPENSSL_LIB_PATH=${openssl_1_0_2u}/lib \
+                  xCXXFLAGS="-O2 -std=gnu++11 -Ileveldb/include -Ileveldb/helpers -DBOOST_BIND_GLOBAL_PLACEHOLDERS -include boost/bind.hpp -Wno-deprecated-declarations -Wno-narrowing -fpermissive"
+              '';
+              installPhase = ''
+                mkdir -p $out/bin
+                cp src/bitcoind $out/bin/bitcoind
+              '';
+              meta = {
+                inherit description;
+                mainProgram = "bitcoind";
+              };
+            };
+
           mkHistoricalBitcoin016 = { version, rev, hash, withGui ? false }:
             legacyPkgs.stdenv.mkDerivation {
               pname = if withGui then "bitcoin-qt" else "bitcoind";
@@ -117,62 +175,17 @@
             };
         in
         {
-          bitcoind-v0_7_2 = legacyPkgs.stdenv.mkDerivation {
-            pname = "bitcoind";
+          bitcoind-v0_7_2 = mkHistoricalBitcoinPreAutotools {
             version = "0.7.2";
-            src = legacyPkgs.fetchFromGitHub {
-              owner = "bitcoin";
-              repo = "bitcoin";
-              rev = "v0.7.2";
-              hash = "sha256-d0ZBwGNc8JnVcGmt6qI5Uns+4bos34W+n7JgpRNWYkU=";
-            };
-            nativeBuildInputs = [ legacyPkgs.pkg-config ];
-            buildInputs = [
-              legacyPkgs.boost177
-              legacyPkgs.db48
-              legacyPkgs.zlib
-              openssl_1_0_2u
-            ];
-            enableParallelBuilding = true;
-            # Minimal glibc 2.39 + Boost 1.77 portability fixes (zero consensus/BDB/OpenSSL edits)
-            postPatch = ''
-              # glibc 2.38+ provides strlcpy/strlcat in <string.h>
-              cat > src/strlcpy.h <<'EOF'
-              #ifndef BITCOIN_STRLCPY_H
-              #define BITCOIN_STRLCPY_H
-              #include <string.h>
-              #endif
-              EOF
-
-              substituteInPlace src/net.cpp \
-                --replace-fail "array<int, THREAD_MAX>" "boost::array<int, THREAD_MAX>"
-
-              substituteInPlace src/bitcoinrpc.cpp \
-                --replace-fail "ssl::context context(io_service, ssl::context::sslv23);" "ssl::context context(ssl::context::sslv23);" \
-                --replace-fail "context.impl()" "context.native_handle()" \
-                --replace-fail "acceptor->get_io_service()" "static_cast<boost::asio::io_context&>(acceptor->get_executor().context())" \
-                --replace-fail "stream.get_io_service()" "static_cast<boost::asio::io_context&>(stream.get_executor().context())"
-            '';
-            buildPhase = ''
-              mkdir -p src/obj
-              make -C src -f makefile.unix -j$NIX_BUILD_CORES \
-                USE_UPNP=- \
-                BOOST_INCLUDE_PATH=${legacyPkgs.boost177.dev}/include \
-                BOOST_LIB_PATH=${legacyPkgs.boost177.out}/lib \
-                BDB_INCLUDE_PATH=${legacyPkgs.db48.dev}/include \
-                BDB_LIB_PATH=${legacyPkgs.db48.out}/lib \
-                OPENSSL_INCLUDE_PATH=${openssl_1_0_2u}/include \
-                OPENSSL_LIB_PATH=${openssl_1_0_2u}/lib \
-                xCXXFLAGS="-O2 -std=gnu++11 -DBOOST_BIND_GLOBAL_PLACEHOLDERS -include boost/bind.hpp -Wno-deprecated-declarations -Wno-narrowing -fpermissive"
-            '';
-            installPhase = ''
-              mkdir -p $out/bin
-              cp src/bitcoind $out/bin/bitcoind
-            '';
-            meta = {
-              description = "Historical Bitcoin v0.7.2 headless daemon (BDB 4.8 pre-LevelDB era, March 2013 fork)";
-              mainProgram = "bitcoind";
-            };
+            rev = "v0.7.2";
+            hash = "sha256-d0ZBwGNc8JnVcGmt6qI5Uns+4bos34W+n7JgpRNWYkU=";
+            description = "Historical Bitcoin v0.7.2 headless daemon (BDB 4.8 pre-LevelDB era, March 2013 fork)";
+          };
+          bitcoind-v0_8_0 = mkHistoricalBitcoinPreAutotools {
+            version = "0.8.0";
+            rev = "v0.8.0";
+            hash = "sha256-iy4T0fV2C/vZtdiWq0m9OzDGE6K27uaLMcbwYOR/As0=";
+            description = "Historical Bitcoin v0.8.0 headless daemon (LevelDB milestone, March 2013 fork)";
           };
 
           bitcoind-v0_16_2 = mkHistoricalBitcoin016 {

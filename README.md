@@ -49,6 +49,7 @@ All historical environments and declarative headless daemons are pinned in [`fla
 ```bash
 # Declarative historical packages (built from official source with verified SHA-256)
 nix build .#bitcoind-v0_7_2    # Pre-LevelDB BDB 4.8 era (March 2013 fork) with OpenSSL 1.0.2u
+nix build .#bitcoind-v0_8_0    # LevelDB milestone (March 2013 fork) with OpenSSL 1.0.2u
 nix build .#bitcoind-v0_16_2   # Vulnerable to CVE-2018-17144 (for differential testing)
 nix build .#bitcoind-v0_16_3   # Patched against CVE-2018-17144
 nix build .#bitcoin-qt-v0_16_2 # Qt5 GUI + BDB 4.8 wallet (v0.16.2)
