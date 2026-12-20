@@ -1,0 +1,38 @@
+{
+  "incident": "CVE-2018-17144",
+  "exploit_block_height": 102,
+  "exploit_block_hash": "459ddeac4c0a84fe96230c2de2643732441cdfd35d0095e0a61d36820b24c3e3",
+  "exploit_txid": "24e181a1fb573d215d99f87fc97e9d350d51406eaa4a365fd9016f60419532e5",
+  "source_utxo": "caa77a7f205ea7f79273ac01f4f2bf2b6ba16993d636bfdc2efa58a577b67790:0 (50.0 BTC)",
+  "attempted_output_btc": 99.9999,
+  "verdicts": [
+    {
+      "engine": "bitcoind v0.16.2",
+      "submitblock_result": null,
+      "accepted_exploit_block": true,
+      "post_height": 102,
+      "inflated_utxo_btc": 99.9999,
+      "crashed": false,
+      "elapsed_ms": 2.284
+    },
+    {
+      "engine": "bitcoind v0.16.3",
+      "submitblock_result": "bad-txns-inputs-duplicate",
+      "accepted_exploit_block": false,
+      "post_height": 101,
+      "inflated_utxo_btc": 0.0,
+      "crashed": false,
+      "elapsed_ms": 0.841
+    },
+    {
+      "engine": "libbitcoinkernel (C++20)",
+      "check_mode": "INVALID",
+      "check_result": "CONSENSUS",
+      "accepted_exploit_block": false,
+      "post_height": 101,
+      "inflated_utxo_btc": 0.0,
+      "crashed": false,
+      "elapsed_ms": 0.304
+    }
+  ]
+}

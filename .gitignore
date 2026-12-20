@@ -18,6 +18,7 @@ dist/
 *.pid
 node_*/
 data_*/
+.tmp_lab/
 result
 result-*
 

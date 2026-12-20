@@ -83,8 +83,11 @@ uv run --with py-bitcoinkernel python3 historical_kernel_auditor.py \
 # Run the live ScriptVerificationFlags matrix (canonical DER vs non-strict BER)
 uv run --with py-bitcoinkernel python3 test_bip_consensus_rules.py
 
-# Run the Consensus Divergence Lab (CVE-2010-5139, BIP-30/34, Mar 2013 BDB fork, BIP-66)
+# Run the Consensus Divergence Lab (CVE-2010-5139, BIP-30/34, Mar 2013 BDB fork, BIP-66, CVE-2018-17144, CVE-2010-5141)
 uv run --with py-bitcoinkernel python3 consensus_divergence_lab.py
+
+# Run the LIVE CVE-2018-17144 Differential Lab (bitcoind v0.16.2 vs v0.16.3 vs libbitcoinkernel)
+uv run --with py-bitcoinkernel python3 cve_2018_17144_differential_lab.py
 
 # Run the full pytest regression suite
 uv run --with py-bitcoinkernel --with pytest pytest -v
