@@ -47,9 +47,12 @@ Compiling software written between 2009 and 2018 on modern Linux (GCC 13+, glibc
 All historical environments and declarative headless daemons are pinned in [`flake.nix`](flake.nix) + [`flake.lock`](flake.lock) using a **dual-input** Nix design (`nixpkgs` for modern tools and `nixpkgs-legacy` pinned to `nixos-24.05` so OpenSSL 1.1.1w, Boost 1.77, BDB 4.8, and Qt5 remain reproducibly cached even after `nixos-unstable` drops them):
 
 ```bash
-# Declarative headless daemons (built from official source with verified SHA-256)
+# Declarative historical packages (built from official source with verified SHA-256)
+nix build .#bitcoind-v0_7_2    # Pre-LevelDB BDB 4.8 era (March 2013 fork) with OpenSSL 1.0.2u
 nix build .#bitcoind-v0_16_2   # Vulnerable to CVE-2018-17144 (for differential testing)
 nix build .#bitcoind-v0_16_3   # Patched against CVE-2018-17144
+nix build .#bitcoin-qt-v0_16_2 # Qt5 GUI + BDB 4.8 wallet (v0.16.2)
+nix build .#bitcoin-qt-v0_16_3 # Qt5 GUI + BDB 4.8 wallet (v0.16.3)
 
 # Historical interactive devShells
 nix develop .#v0_1             # Bitcoin v0.01 / v0.1 ALPHA (Satoshi Era Linux port)

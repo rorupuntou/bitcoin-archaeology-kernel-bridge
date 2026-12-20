@@ -29,6 +29,28 @@
     {
       packages = forAllSystems ({ pkgs, legacyPkgs }:
         let
+          # Self-contained OpenSSL 1.0.2u so pre-2015 Bitcoin releases (v0.7.2, v0.8.0)
+          # compile with ZERO OpenSSL source patches (preserving original BIGNUM/ECDSA code)
+          openssl_1_0_2u = legacyPkgs.stdenv.mkDerivation {
+            pname = "openssl";
+            version = "1.0.2u";
+            src = legacyPkgs.fetchFromGitHub {
+              owner = "openssl";
+              repo = "openssl";
+              rev = "OpenSSL_1_0_2u";
+              hash = "sha256-UzJzeL4gMzSNVig4eXe3arVvwdFYg5yEUuL9xAcXKiY=";
+            };
+            nativeBuildInputs = [ legacyPkgs.perl ];
+            configurePhase = ''
+              ./config --prefix=$out --libdir=lib shared no-ssl2 no-ssl3
+            '';
+            # OpenSSL 1.0.2 Makefile is not parallel-safe during build
+            enableParallelBuilding = false;
+            installPhase = ''
+              make install_sw
+            '';
+          };
+
           mkHistoricalBitcoin016 = { version, rev, hash, withGui ? false }:
             legacyPkgs.stdenv.mkDerivation {
               pname = if withGui then "bitcoin-qt" else "bitcoind";
@@ -95,6 +117,64 @@
             };
         in
         {
+          bitcoind-v0_7_2 = legacyPkgs.stdenv.mkDerivation {
+            pname = "bitcoind";
+            version = "0.7.2";
+            src = legacyPkgs.fetchFromGitHub {
+              owner = "bitcoin";
+              repo = "bitcoin";
+              rev = "v0.7.2";
+              hash = "sha256-d0ZBwGNc8JnVcGmt6qI5Uns+4bos34W+n7JgpRNWYkU=";
+            };
+            nativeBuildInputs = [ legacyPkgs.pkg-config ];
+            buildInputs = [
+              legacyPkgs.boost177
+              legacyPkgs.db48
+              legacyPkgs.zlib
+              openssl_1_0_2u
+            ];
+            enableParallelBuilding = true;
+            # Minimal glibc 2.39 + Boost 1.77 portability fixes (zero consensus/BDB/OpenSSL edits)
+            postPatch = ''
+              # glibc 2.38+ provides strlcpy/strlcat in <string.h>
+              cat > src/strlcpy.h <<'EOF'
+              #ifndef BITCOIN_STRLCPY_H
+              #define BITCOIN_STRLCPY_H
+              #include <string.h>
+              #endif
+              EOF
+
+              substituteInPlace src/net.cpp \
+                --replace-fail "array<int, THREAD_MAX>" "boost::array<int, THREAD_MAX>"
+
+              substituteInPlace src/bitcoinrpc.cpp \
+                --replace-fail "ssl::context context(io_service, ssl::context::sslv23);" "ssl::context context(ssl::context::sslv23);" \
+                --replace-fail "context.impl()" "context.native_handle()" \
+                --replace-fail "acceptor->get_io_service()" "static_cast<boost::asio::io_context&>(acceptor->get_executor().context())" \
+                --replace-fail "stream.get_io_service()" "static_cast<boost::asio::io_context&>(stream.get_executor().context())"
+            '';
+            buildPhase = ''
+              mkdir -p src/obj
+              make -C src -f makefile.unix -j$NIX_BUILD_CORES \
+                USE_UPNP=- \
+                BOOST_INCLUDE_PATH=${legacyPkgs.boost177.dev}/include \
+                BOOST_LIB_PATH=${legacyPkgs.boost177.out}/lib \
+                BDB_INCLUDE_PATH=${legacyPkgs.db48.dev}/include \
+                BDB_LIB_PATH=${legacyPkgs.db48.out}/lib \
+                OPENSSL_INCLUDE_PATH=${openssl_1_0_2u}/include \
+                OPENSSL_LIB_PATH=${openssl_1_0_2u}/lib \
+                xCXXFLAGS="-O2 -std=gnu++11 -DBOOST_BIND_GLOBAL_PLACEHOLDERS -include boost/bind.hpp -Wno-deprecated-declarations -Wno-narrowing -fpermissive"
+            '';
+            installPhase = ''
+              mkdir -p $out/bin
+              cp src/bitcoind $out/bin/bitcoind
+            '';
+            meta = {
+              description = "Historical Bitcoin v0.7.2 headless daemon (BDB 4.8 pre-LevelDB era, March 2013 fork)";
+              mainProgram = "bitcoind";
+            };
+          };
+
           bitcoind-v0_16_2 = mkHistoricalBitcoin016 {
             version = "0.16.2";
             rev = "v0.16.2";
