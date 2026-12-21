@@ -1,0 +1,184 @@
+{
+  "network": "mainnet (offline, -noconnect)",
+  "genesis_hash": "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f",
+  "peak_temp_disk_mib": 88.38,
+  "engines": [
+    {
+      "engine": "bitcoind v0.7.2",
+      "era": "2012 (BDB 4.8)",
+      "cold_start_ms": 411.04,
+      "genesis_match": true,
+      "rpc_capabilities": {
+        "getinfo": true,
+        "getblockchaininfo": false,
+        "gettxoutsetinfo": false,
+        "submitblock": true
+      },
+      "tests": {
+        "canonical_blocks_1_2": {
+          "tip_height": 2,
+          "tip_hash": "000000006a625f06636b8bb6ac7b960a8d03705d1ace08b1a19da3fdcc99ddbd",
+          "block1_ms": 1.957,
+          "block2_ms": 1.591,
+          "passed": true
+        },
+        "orphan_block_281": {
+          "result": null,
+          "tip_unchanged": true,
+          "ms": 1.552
+        },
+        "corrupted_merkle": {
+          "result": "rejected",
+          "rejected": true,
+          "ms": 1.331
+        },
+        "invalid_pow": {
+          "result": "rejected",
+          "rejected": true,
+          "ms": 1.534
+        }
+      }
+    },
+    {
+      "engine": "bitcoind v0.8.0",
+      "era": "2013 (LevelDB)",
+      "cold_start_ms": 407.71,
+      "genesis_match": true,
+      "rpc_capabilities": {
+        "getinfo": true,
+        "getblockchaininfo": false,
+        "gettxoutsetinfo": true,
+        "submitblock": true
+      },
+      "tests": {
+        "canonical_blocks_1_2": {
+          "tip_height": 2,
+          "tip_hash": "000000006a625f06636b8bb6ac7b960a8d03705d1ace08b1a19da3fdcc99ddbd",
+          "block1_ms": 2.473,
+          "block2_ms": 1.728,
+          "passed": true
+        },
+        "orphan_block_281": {
+          "result": null,
+          "tip_unchanged": true,
+          "ms": 1.647
+        },
+        "corrupted_merkle": {
+          "result": "rejected",
+          "rejected": true,
+          "ms": 1.055
+        },
+        "invalid_pow": {
+          "result": "rejected",
+          "rejected": true,
+          "ms": 0.981
+        }
+      }
+    },
+    {
+      "engine": "bitcoind v0.16.2",
+      "era": "2018 (SegWit)",
+      "cold_start_ms": 103.53,
+      "genesis_match": true,
+      "rpc_capabilities": {
+        "getinfo": false,
+        "getblockchaininfo": true,
+        "gettxoutsetinfo": true,
+        "submitblock": true
+      },
+      "tests": {
+        "canonical_blocks_1_2": {
+          "tip_height": 2,
+          "tip_hash": "000000006a625f06636b8bb6ac7b960a8d03705d1ace08b1a19da3fdcc99ddbd",
+          "block1_ms": 3.504,
+          "block2_ms": 2.287,
+          "passed": true
+        },
+        "orphan_block_281": {
+          "result": "prev-blk-not-found",
+          "tip_unchanged": true,
+          "ms": 1.821
+        },
+        "corrupted_merkle": {
+          "result": "duplicate",
+          "rejected": true,
+          "ms": 1.042
+        },
+        "invalid_pow": {
+          "result": "high-hash",
+          "rejected": true,
+          "ms": 1.523
+        }
+      }
+    },
+    {
+      "engine": "bitcoind v0.16.3",
+      "era": "2018 (Patched)",
+      "cold_start_ms": 103.25,
+      "genesis_match": true,
+      "rpc_capabilities": {
+        "getinfo": false,
+        "getblockchaininfo": true,
+        "gettxoutsetinfo": true,
+        "submitblock": true
+      },
+      "tests": {
+        "canonical_blocks_1_2": {
+          "tip_height": 2,
+          "tip_hash": "000000006a625f06636b8bb6ac7b960a8d03705d1ace08b1a19da3fdcc99ddbd",
+          "block1_ms": 2.326,
+          "block2_ms": 2.357,
+          "passed": true
+        },
+        "orphan_block_281": {
+          "result": "prev-blk-not-found",
+          "tip_unchanged": true,
+          "ms": 1.725
+        },
+        "corrupted_merkle": {
+          "result": "duplicate",
+          "rejected": true,
+          "ms": 0.976
+        },
+        "invalid_pow": {
+          "result": "high-hash",
+          "rejected": true,
+          "ms": 1.092
+        }
+      }
+    },
+    {
+      "engine": "libbitcoinkernel",
+      "era": "2026 (C++20)",
+      "cold_start_ms": 35.8,
+      "genesis_match": true,
+      "rpc_capabilities": {
+        "C++_ABI": true
+      },
+      "tests": {
+        "canonical_blocks_1_2": {
+          "tip_height": 2,
+          "tip_hash": "000000006a625f06636b8bb6ac7b960a8d03705d1ace08b1a19da3fdcc99ddbd",
+          "block1_ms": 0.991,
+          "block2_ms": 0.262,
+          "passed": true
+        },
+        "orphan_block_281": {
+          "result": "REJECTED_ORPHAN (Block header processing failed with error code -1)",
+          "tip_unchanged": true,
+          "ms": 0.186
+        },
+        "corrupted_merkle": {
+          "result": "INVALID/MUTATED",
+          "rejected": true,
+          "ms": 0.215
+        },
+        "invalid_pow": {
+          "result": "INVALID/INVALID_HEADER",
+          "rejected": true,
+          "ms": 0.188
+        }
+      }
+    }
+  ]
+}

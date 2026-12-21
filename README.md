@@ -93,6 +93,9 @@ uv run --with py-bitcoinkernel python3 consensus_divergence_lab.py
 # Run the LIVE CVE-2018-17144 Differential Lab (bitcoind v0.16.2 vs v0.16.3 vs libbitcoinkernel)
 uv run --with py-bitcoinkernel python3 cve_2018_17144_differential_lab.py
 
+# Run the 5-Engine Strict Mainnet Differential Auditor (v0.7.2 | v0.8.0 | v0.16.2 | v0.16.3 | libbitcoinkernel)
+uv run --with py-bitcoinkernel python3 mainnet_differential_auditor.py
+
 # Run the full pytest regression suite
 uv run --with py-bitcoinkernel --with pytest pytest -v
 ```
