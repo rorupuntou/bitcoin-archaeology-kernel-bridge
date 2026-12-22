@@ -109,7 +109,7 @@ In an earlier revision of this README, we summarized `ChainstateManager` cold in
 3. **Kernel Validation (`validation_ms`):** Connects headers/full blocks into `ChainstateManager`:
    * **Fixture mode (`sample_blk0001.dat` + orphan `#281`):** `~0.25 ms`.
    * **Full Year 2009 Mainnet (`#0` → `#32,489`, `32,490` blocks via `--blocks-dir` in `/dev/shm`):** `~1.12 seconds` (`~29,000 blocks/sec`).
-   * **Mainnet Block `#225,430` (March 2013 BDB fork block, `249 KB`, `797 TXs`, `1,111 inputs`):** `~16.5 ms`.
+   * **Canonical Mainnet Block `#225,430` (`00000000000001c1...`, winning 0.7-branch block, `249 KB`, `797 TXs`):** `~16.5 ms`. *(Note: the original 0.8-mined block that triggered the March 11, 2013 split was orphaned and is not present in standard synced `blk00047.dat` files.)*
 
 ---
 
@@ -121,7 +121,7 @@ In an earlier revision of this README, we summarized `ChainstateManager` cold in
 | :--- | :--- | :--- | :--- |
 | **CVE-2010-5139** (`int64` overflow, 184.46B BTC) | `#74,638` (Aug 2010) | `v0.1` `GetValueOut()` wraps to `-997,538 sats` | `INVALID / CONSENSUS` in `~0.1 ms` |
 | **BIP-30 / BIP-34** (Duplicate coinbase TXIDs) | `#91,812`/`#91,842`, `#227,931` | Arbitrary coinbase `scriptSig` allowed UTXO overwrite | Enforces `CScriptNum(height)` (`0x035b7a03` at `#227,931`) |
-| **March 2013 BDB vs. LevelDB Fork** | `#225,430` (Mar 2013) | Pre-v0.8 exhausts `set_lk_max_locks(10000)` in BDB 4.8 | `v0.8+` (LevelDB) & `libbitcoinkernel`: `VALID` (`~16.5 ms`) |
+| **March 2013 BDB vs. LevelDB Fork (BIP-50)** | `#225,430` (Mar 2013) | Pre-v0.8 exhausts `set_lk_max_locks(10000)` in BDB 4.8 (depends on physical B-tree page layout) | `v0.8+` (LevelDB) & `libbitcoinkernel`: no BDB lock cap (benchmark on canonical `#225,430`: `~16.5 ms`) |
 | **BIP-66 Strict DER (`DERSIG`)** | `#363,725` (Jul 2015) | `NONE` / `P2SH` (`v0.1`–`v0.9`): non-strict BER `VALID` | `P2SH \| DERSIG` / `ALL` (`v0.10+`): `INVALID` |
 | **CVE-2018-17144** (Duplicate inputs inflation) | Sep 2018 (`v0.14.0`–`v0.16.2`) | Skipped duplicate-input check during block connect | `v0.16.3+` & `libbitcoinkernel`: `INVALID / CONSENSUS` (`~0.04 ms`) |
 | **CVE-2010-5141** (`1 OP_RETURN` bug) | Jul 2010 (`v0.1`–`v0.3.0`) | Concatenated `scriptSig`+`scriptPubKey` exited `TRUE` | `v0.3.1+` & `libbitcoinkernel`: `INVALID` under `NONE` & `ALL` |

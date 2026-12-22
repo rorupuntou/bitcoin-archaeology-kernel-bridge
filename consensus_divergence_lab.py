@@ -54,7 +54,9 @@ PREV_SPK_P2PK_HEX = (
     "41048b48e109f432a490522f8d0e9e833443809f65b8aa2558b94c1c15eb0fd3e24f"
     "32d58a088a2b0e5e694d05e7b981e5c9750827646eb81debc816c3c667eea5fdac"
 )
-BLOCK225430_HASH = "00000000000001c108384350f74090433e7fcf79a606b8e797f065b130575932"
+# Canonical winning Mainnet Block #225,430 (0.7 branch, 797 TXs).
+# Note: the original 0.8-mined block that triggered the March 2013 BIP-50 split was orphaned.
+BLOCK225430_CANONICAL_HASH = "00000000000001c108384350f74090433e7fcf79a606b8e797f065b130575932"
 
 
 def dsha256(data: bytes) -> bytes:
@@ -156,16 +158,17 @@ def vector_2_bip30_bip34():
 
 
 def vector_3_march_2013_bdb_vs_leveldb(blocks_dir=None):
-    """Documents the March 2013 BDB lock exhaustion fork; optionally validates real Block #225,430."""
+    """Documents the March 2013 BIP-50 BDB lock exhaustion fork; optionally benchmarks canonical Block #225,430."""
     result = {
         "vector": "MARCH_2013_BDB_VS_LEVELDB",
         "block_height": 225430,
-        "block_hash": BLOCK225430_HASH,
+        "canonical_winning_block_hash": BLOCK225430_CANONICAL_HASH,
+        "note": "Canonical winning 0.7-branch block (797 txs); original 0.8-mined split-triggering block was orphaned.",
         "bdb_max_locks_v0_1_to_v0_7": 10000,
         "live_block_validated": False,
     }
 
-    print("[3/4] March 11, 2013 Fork (BDB 4.8 set_lk_max_locks(10000) vs LevelDB, Block #225,430):")
+    print("[3/4] March 11, 2013 BIP-50 Fork (BDB 4.8 set_lk_max_locks(10000) vs LevelDB, Height #225,430):")
 
     if blocks_dir:
         blk_file = os.path.join(blocks_dir, "blk00047.dat")
@@ -181,7 +184,7 @@ def vector_3_march_2013_bdb_vs_leveldb(blocks_dir=None):
                     break
                 raw = data[offset : offset + size]
                 offset += size
-                if dsha256(raw[:80])[::-1].hex() == BLOCK225430_HASH:
+                if dsha256(raw[:80])[::-1].hex() == BLOCK225430_CANONICAL_HASH:
                     found_raw = raw
                     break
 
@@ -194,10 +197,10 @@ def vector_3_march_2013_bdb_vs_leveldb(blocks_dir=None):
                 result["block_size_bytes"] = len(found_raw)
                 result["kernel_mode"] = state.validation_mode.name
                 result["kernel_check_ms"] = round(elapsed_ms, 3)
-                print(f"      Live Block #225,430 ({len(found_raw):,} bytes) -> {state.validation_mode.name} in {elapsed_ms:.3f} ms")
+                print(f"      Canonical Block #225,430 ({len(found_raw):,} bytes) -> {state.validation_mode.name} in {elapsed_ms:.3f} ms")
                 return result
 
-    print("      Summary mode (pass --blocks-dir containing blk00047.dat to benchmark live Block #225,430)")
+    print("      Summary mode (pass --blocks-dir containing blk00047.dat to benchmark canonical Block #225,430)")
     return result
 
 

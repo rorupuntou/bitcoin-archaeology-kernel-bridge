@@ -4,7 +4,7 @@
     "v0_1_signed_int64_sum_sats": -997538,
     "kernel_mode": "INVALID",
     "kernel_result": "CONSENSUS",
-    "kernel_check_ms": 0.114
+    "kernel_check_ms": 0.988
   },
   {
     "vector": "BIP-30_BIP-34",
@@ -30,7 +30,8 @@
   {
     "vector": "MARCH_2013_BDB_VS_LEVELDB",
     "block_height": 225430,
-    "block_hash": "00000000000001c108384350f74090433e7fcf79a606b8e797f065b130575932",
+    "canonical_winning_block_hash": "00000000000001c108384350f74090433e7fcf79a606b8e797f065b130575932",
+    "note": "Canonical winning 0.7-branch block (797 txs); original 0.8-mined split-triggering block was orphaned.",
     "bdb_max_locks_v0_1_to_v0_7": 10000,
     "live_block_validated": false
   },
@@ -62,7 +63,7 @@
     "affected_versions": "v0.14.0 - v0.16.2 (patched in v0.16.3)",
     "kernel_mode": "INVALID",
     "kernel_result": "CONSENSUS",
-    "kernel_check_ms": 0.04
+    "kernel_check_ms": 0.186
   },
   {
     "vector": "CVE-2010-5141",
