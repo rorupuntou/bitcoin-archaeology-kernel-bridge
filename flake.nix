@@ -51,9 +51,9 @@
             '';
           };
 
-          mkHistoricalBitcoinPreAutotools = { version, rev, hash, description }:
+          mkHistoricalBitcoinPreAutotools = { version, rev, hash, description, easyTestnetPow ? false }:
             legacyPkgs.stdenv.mkDerivation {
-              pname = "bitcoind";
+              pname = if easyTestnetPow then "bitcoind-bip50sim" else "bitcoind";
               inherit version;
               src = legacyPkgs.fetchFromGitHub {
                 owner = "bitcoin";
@@ -86,6 +86,12 @@
                   --replace-fail "context.impl()" "context.native_handle()" \
                   --replace-fail "acceptor->get_io_service()" "static_cast<boost::asio::io_context&>(acceptor->get_executor().context())" \
                   --replace-fail "stream.get_io_service()" "static_cast<boost::asio::io_context&>(stream.get_executor().context())"
+              '' + legacyPkgs.lib.optionalString easyTestnetPow ''
+                # BIP-50 simulation harness ONLY: lower testnet PoW limit to regtest-like
+                # difficulty (0x207fffff) while keeping BDB 4.8, set_lk_max_locks, and
+                # ConnectBlock() 100% untouched.
+                substituteInPlace src/main.cpp \
+                  --replace-fail "static CBigNum bnProofOfWorkLimit(~uint256(0) >> 32);" "static CBigNum bnProofOfWorkLimit(~uint256(0) >> 1);"
               '';
               buildPhase = ''
                 mkdir -p src/obj
@@ -186,6 +192,20 @@
             rev = "v0.8.0";
             hash = "sha256-iy4T0fV2C/vZtdiWq0m9OzDGE6K27uaLMcbwYOR/As0=";
             description = "Historical Bitcoin v0.8.0 headless daemon (LevelDB milestone, March 2013 fork)";
+          };
+          bitcoind-v0_7_2-bip50sim = mkHistoricalBitcoinPreAutotools {
+            version = "0.7.2";
+            rev = "v0.7.2";
+            hash = "sha256-d0ZBwGNc8JnVcGmt6qI5Uns+4bos34W+n7JgpRNWYkU=";
+            description = "Bitcoin v0.7.2 (BDB 4.8 unmodified) with regtest-like testnet PoW for BIP-50 lock experiments";
+            easyTestnetPow = true;
+          };
+          bitcoind-v0_8_0-bip50sim = mkHistoricalBitcoinPreAutotools {
+            version = "0.8.0";
+            rev = "v0.8.0";
+            hash = "sha256-iy4T0fV2C/vZtdiWq0m9OzDGE6K27uaLMcbwYOR/As0=";
+            description = "Bitcoin v0.8.0 (LevelDB unmodified) with regtest-like testnet PoW for BIP-50 lock experiments";
+            easyTestnetPow = true;
           };
 
           bitcoind-v0_16_2 = mkHistoricalBitcoin016 {
