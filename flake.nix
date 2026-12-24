@@ -51,6 +51,28 @@
             '';
           };
 
+          # Authentic Oct 2014 OpenSSL 1.0.1j (last release before CVE-2014-8275 / 1.0.1k
+          # tightened d2i_ECDSA_SIG) so Bitcoin Core v0.9.3 faithfully reproduces pre-BIP-66
+          # lax BER signature acceptance!
+          openssl_1_0_1j = legacyPkgs.stdenv.mkDerivation {
+            pname = "openssl";
+            version = "1.0.1j";
+            src = legacyPkgs.fetchFromGitHub {
+              owner = "openssl";
+              repo = "openssl";
+              rev = "OpenSSL_1_0_1j";
+              hash = "sha256-6DDwtUEg2kLrH5MApAyJIWEb6FEbE31Wz4ptXQkqebE=";
+            };
+            nativeBuildInputs = [ legacyPkgs.perl ];
+            configurePhase = ''
+              ./config --prefix=$out --libdir=lib shared no-ssl2 no-ssl3
+            '';
+            enableParallelBuilding = false;
+            installPhase = ''
+              make install_sw
+            '';
+          };
+
           mkHistoricalBitcoinPreAutotools = { version, rev, hash, description, easyTestnetPow ? false }:
             legacyPkgs.stdenv.mkDerivation {
               pname = if easyTestnetPow then "bitcoind-bip50sim" else "bitcoind";
@@ -109,6 +131,64 @@
                 mkdir -p $out/bin
                 cp src/bitcoind $out/bin/bitcoind
               '';
+              meta = {
+                inherit description;
+                mainProgram = "bitcoind";
+              };
+            };
+
+          mkHistoricalBitcoin0910 = { version, rev, hash, description, opensslPkg ? openssl_1_0_2u }:
+            legacyPkgs.stdenv.mkDerivation {
+              pname = "bitcoind";
+              inherit version;
+              src = legacyPkgs.fetchFromGitHub {
+                owner = "bitcoin";
+                repo = "bitcoin";
+                inherit rev hash;
+              };
+              nativeBuildInputs = with legacyPkgs; [
+                autoconf
+                automake
+                libtool
+                pkg-config
+                hexdump
+                which
+              ];
+              buildInputs = [
+                legacyPkgs.boost177
+                opensslPkg
+              ];
+              enableParallelBuilding = true;
+              CXXFLAGS = "-O2 -std=gnu++11 -DBOOST_BIND_GLOBAL_PLACEHOLDERS -DBOOST_ASIO_SSL_HOST_NAME_VERIFICATION_HPP -include boost/bind.hpp -include deque -include stdexcept -Wno-deprecated-declarations -Wno-narrowing -fpermissive";
+              postPatch = ''
+                substituteInPlace src/rpcserver.cpp \
+                  --replace-fail "acceptor->get_io_service()" "static_cast<boost::asio::io_context&>(acceptor->get_executor().context())"
+                if grep -q "new ssl::context(\*rpc_io_service, ssl::context::sslv23)" src/rpcserver.cpp; then
+                  substituteInPlace src/rpcserver.cpp \
+                    --replace-fail "new ssl::context(*rpc_io_service, ssl::context::sslv23)" "new ssl::context(ssl::context::sslv23)"
+                fi
+                if grep -q "rpc_ssl_context->impl()" src/rpcserver.cpp; then
+                  substituteInPlace src/rpcserver.cpp \
+                    --replace-fail "rpc_ssl_context->impl()" "rpc_ssl_context->native_handle()"
+                fi
+                substituteInPlace src/rpcprotocol.h \
+                  --replace-fail "stream.get_io_service()" "static_cast<boost::asio::io_context&>(stream.get_executor().context())"
+                for f in src/rpcclient.cpp src/bitcoin-cli.cpp; do
+                  if [ -f "$f" ] && grep -q "ssl::context context(io_service, ssl::context::sslv23);" "$f"; then
+                    substituteInPlace "$f" \
+                      --replace-fail "ssl::context context(io_service, ssl::context::sslv23);" "ssl::context context(ssl::context::sslv23);"
+                  fi
+                done
+              '';
+              preConfigure = ''
+                ./autogen.sh
+              '';
+              configureFlags = [
+                "--without-gui"
+                "--disable-wallet"
+                "--disable-tests"
+                "--with-boost-libdir=${legacyPkgs.boost177.out}/lib"
+              ];
               meta = {
                 inherit description;
                 mainProgram = "bitcoind";
@@ -208,6 +288,19 @@
             easyTestnetPow = true;
           };
 
+          bitcoind-v0_9_3 = mkHistoricalBitcoin0910 {
+            version = "0.9.3";
+            rev = "v0.9.3";
+            hash = "sha256-LDRnYjUjaaoMHx2bHVtT6AAE2bIweVR0qB8kOCprpW8=";
+            description = "Historical Bitcoin Core v0.9.3 headless daemon (Pre-BIP-66 with authentic OpenSSL 1.0.1j)";
+            opensslPkg = openssl_1_0_1j;
+          };
+          bitcoind-v0_10_4 = mkHistoricalBitcoin0910 {
+            version = "0.10.4";
+            rev = "v0.10.4";
+            hash = "sha256-RFYDqyBpvy6LaupiuSdVdLz8eny6n21hh7dYgI0HOaI=";
+            description = "Historical Bitcoin Core v0.10.4 headless daemon (BIP-66 Strict DER era)";
+          };
           bitcoind-v0_16_2 = mkHistoricalBitcoin016 {
             version = "0.16.2";
             rev = "v0.16.2";

@@ -50,6 +50,8 @@ All historical environments and declarative headless daemons are pinned in [`fla
 # Declarative historical packages (built from official source with verified SHA-256)
 nix build .#bitcoind-v0_7_2    # Pre-LevelDB BDB 4.8 era (March 2013 fork) with OpenSSL 1.0.2u
 nix build .#bitcoind-v0_8_0    # LevelDB milestone (March 2013 fork) with OpenSSL 1.0.2u
+nix build .#bitcoind-v0_9_3    # Pre-BIP-66 lax BER era with authentic Oct 2014 OpenSSL 1.0.1j
+nix build .#bitcoind-v0_10_4   # BIP-66 Strict DER era with OpenSSL 1.0.2u
 nix build .#bitcoind-v0_16_2   # Vulnerable to CVE-2018-17144 (for differential testing)
 nix build .#bitcoind-v0_16_3   # Patched against CVE-2018-17144
 nix build .#bitcoin-qt-v0_16_2 # Qt5 GUI + BDB 4.8 wallet (v0.16.2)
@@ -95,6 +97,9 @@ uv run --with py-bitcoinkernel python3 cve_2018_17144_differential_lab.py
 
 # Run the LIVE BIP-50 BDB 4.8 Lock Exhaustion & Intra-v0.7.2 Disagreement Lab
 python3 bip50_bdb_lock_lab.py
+
+# Run the LIVE BIP-66 Strict DER Differential Lab (v0.9.3 OpenSSL 1.0.1j vs v0.10.4 vs libbitcoinkernel)
+uv run --with py-bitcoinkernel python3 bip66_strict_der_differential_lab.py
 
 # Run the 5-Engine Strict Mainnet Differential Auditor (v0.7.2 | v0.8.0 | v0.16.2 | v0.16.3 | libbitcoinkernel)
 uv run --with py-bitcoinkernel python3 mainnet_differential_auditor.py

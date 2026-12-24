@@ -1,0 +1,31 @@
+{
+  "incident": "BIP-66 Strict DER Signatures (July 2015)",
+  "activation_height_regtest": 751,
+  "ber_txid": "ac472c023cfdd3d43aad240e0d0d048225a8c4a5eb45a71bb2daadb368d1553e",
+  "canonical_der_txid": "5c65c80f1bc70336de4b202f53dc8e4345bbca4fc7bbc62696d865de13f82de5",
+  "verdicts": {
+    "bitcoind_v0_9_3_ber": {
+      "accepted": true,
+      "height": 752,
+      "result": null,
+      "ms": 1.723
+    },
+    "bitcoind_v0_10_4_ber": {
+      "accepted": false,
+      "height": 751,
+      "result": "rejected",
+      "ms": 1.554
+    },
+    "libbitcoinkernel": {
+      "ber_under_p2sh": true,
+      "ber_under_dersig": false,
+      "der_under_dersig": true
+    },
+    "bitcoind_v0_10_4_canonical_control": {
+      "accepted": true,
+      "height": 752,
+      "result": null,
+      "ms": 2.482
+    }
+  }
+}
