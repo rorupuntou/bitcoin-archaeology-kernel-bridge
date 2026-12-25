@@ -325,6 +325,42 @@
             hash = "sha256-rY2r1EsWV3k/Mi4JRwiqGEXAUzI6RyPCVgY+pt3GQU8=";
             withGui = true;
           };
+          # Modern Bitcoin Core v29.0 (CMake + Ninja + C++20, zero OpenSSL/BDB)
+          # Uses legacyPkgs (GCC 13.2 + Boost 1.81) since nixos-unstable's GCC 16 / Boost 1.91 breaks v29.0 txmempool.h
+          bitcoind-v29_0 = legacyPkgs.stdenv.mkDerivation {
+            pname = "bitcoind";
+            version = "29.0";
+            src = legacyPkgs.fetchFromGitHub {
+              owner = "bitcoin";
+              repo = "bitcoin";
+              rev = "v29.0";
+              hash = "sha256-XvoqYA5RYXbOjeidxV4Wxb8DhYv6Hz510XNMhmWkV1Y=";
+            };
+            nativeBuildInputs = with legacyPkgs; [
+              cmake
+              ninja
+              pkg-config
+            ];
+            buildInputs = with legacyPkgs; [
+              boost
+              libevent
+            ];
+            cmakeFlags = [
+              "-G Ninja"
+              "-DBUILD_GUI=OFF"
+              "-DENABLE_WALLET=OFF"
+              "-DBUILD_TESTS=OFF"
+              "-DBUILD_BENCH=OFF"
+              "-DBUILD_TX=OFF"
+              "-DBUILD_UTIL=OFF"
+              "-DWITH_ZMQ=OFF"
+            ];
+            enableParallelBuilding = true;
+            meta = {
+              description = "Modern Bitcoin Core v29.0 headless consensus daemon (CMake + C++20)";
+              mainProgram = "bitcoind";
+            };
+          };
         }
       );
 

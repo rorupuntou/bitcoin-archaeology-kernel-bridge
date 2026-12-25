@@ -56,6 +56,7 @@ nix build .#bitcoind-v0_16_2   # Vulnerable to CVE-2018-17144 (for differential 
 nix build .#bitcoind-v0_16_3   # Patched against CVE-2018-17144
 nix build .#bitcoin-qt-v0_16_2 # Qt5 GUI + BDB 4.8 wallet (v0.16.2)
 nix build .#bitcoin-qt-v0_16_3 # Qt5 GUI + BDB 4.8 wallet (v0.16.3)
+nix build .#bitcoind-v29_0     # Modern Bitcoin Core v29.0 (CMake + Ninja + C++20, zero OpenSSL/BDB)
 
 # Historical interactive devShells
 nix develop .#v0_1             # Bitcoin v0.01 / v0.1 ALPHA (Satoshi Era Linux port)
@@ -101,7 +102,7 @@ python3 bip50_bdb_lock_lab.py
 # Run the LIVE BIP-66 Strict DER Differential Lab (v0.9.3 OpenSSL 1.0.1j vs v0.10.4 vs libbitcoinkernel)
 uv run --with py-bitcoinkernel python3 bip66_strict_der_differential_lab.py
 
-# Run the 5-Engine Strict Mainnet Differential Auditor (v0.7.2 | v0.8.0 | v0.16.2 | v0.16.3 | libbitcoinkernel)
+# Run the 6-Engine Strict Mainnet Differential Auditor (v0.7.2 | v0.8.0 | v0.16.2 | v0.16.3 | v29.0 | libbitcoinkernel)
 uv run --with py-bitcoinkernel python3 mainnet_differential_auditor.py
 
 # Run the full pytest regression suite

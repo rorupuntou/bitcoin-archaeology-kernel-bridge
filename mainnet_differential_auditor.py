@@ -210,15 +210,16 @@ class MainnetBitcoind:
 
 
 def run_mainnet_audit(report_path: str | None):
-    print("=" * 84)
-    print("STRICT MAINNET DIFFERENTIAL AUDITOR (v0.7.2 | v0.8.0 | v0.16.2 | v0.16.3 | KERNEL)")
-    print("=" * 84)
+    print("=" * 88)
+    print("STRICT MAINNET DIFFERENTIAL AUDITOR (v0.7.2 | v0.8.0 | v0.16.2 | v0.16.3 | v29.0 | KERNEL)")
+    print("=" * 88)
 
     bins = {
         "v0.7.2": resolve_nix_bitcoind("bitcoind-v0_7_2"),
         "v0.8.0": resolve_nix_bitcoind("bitcoind-v0_8_0"),
         "v0.16.2": resolve_nix_bitcoind("bitcoind-v0_16_2"),
         "v0.16.3": resolve_nix_bitcoind("bitcoind-v0_16_3"),
+        "v29.0": resolve_nix_bitcoind("bitcoind-v29_0"),
     }
 
     tmp_root = os.path.join(BASE_DIR, ".tmp_lab")
@@ -230,6 +231,7 @@ def run_mainnet_audit(report_path: str | None):
         MainnetBitcoind("bitcoind v0.8.0", "2013 (LevelDB)", bins["v0.8.0"], os.path.join(workdir, "n080"), 19080, legacy_flags=True),
         MainnetBitcoind("bitcoind v0.16.2", "2018 (SegWit)", bins["v0.16.2"], os.path.join(workdir, "n162"), 19162, legacy_flags=False),
         MainnetBitcoind("bitcoind v0.16.3", "2018 (Patched)", bins["v0.16.3"], os.path.join(workdir, "n163"), 19163, legacy_flags=False),
+        MainnetBitcoind("bitcoind v29.0", "2025 (CMake C++20)", bins["v29.0"], os.path.join(workdir, "n290"), 19290, legacy_flags=False),
     ]
     kernel_dir = os.path.join(workdir, "kernel_mainnet")
     os.makedirs(kernel_dir, exist_ok=True)
@@ -249,7 +251,7 @@ def run_mainnet_audit(report_path: str | None):
     bad_pow_hex = bytes(b2_bad_pow).hex()
 
     try:
-        print("[1/5] Booting all 5 engines in strict offline Mainnet mode...")
+        print("[1/5] Booting all 6 engines in strict offline Mainnet mode...")
         engine_reports = []
         for n in nodes:
             genesis = n.start()
@@ -282,7 +284,7 @@ def run_mainnet_audit(report_path: str | None):
         }
         engine_reports.append(kern_rep)
 
-        print("\n[2/5] Connecting canonical Satoshi Mainnet Blocks #1 & #2 across all 5 engines...")
+        print("\n[2/5] Connecting canonical Satoshi Mainnet Blocks #1 & #2 across all 6 engines...")
         for n, rep in zip(nodes, engine_reports[:-1]):
             r1, t1 = n.submit_block(MAINNET_BLOCK1_HEX)
             r2, t2 = n.submit_block(MAINNET_BLOCK2_HEX)
@@ -384,7 +386,7 @@ def run_mainnet_audit(report_path: str | None):
         disk_mb = disk_bytes / (1024 * 1024)
 
         print("\n" + "=" * 84)
-        print(f"ALL 5 MAINNET ENGINES VERIFIED | Peak temp disk used (5 nodes combined): {disk_mb:.2f} MiB (now cleaned)")
+        print(f"ALL 6 MAINNET ENGINES VERIFIED | Peak temp disk used (6 nodes combined): {disk_mb:.2f} MiB (now cleaned)")
         print("=" * 84)
 
         report = {
