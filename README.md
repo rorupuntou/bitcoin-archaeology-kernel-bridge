@@ -102,6 +102,9 @@ python3 bip50_bdb_lock_lab.py
 # Run the LIVE BIP-66 Strict DER Differential Lab (v0.9.3 OpenSSL 1.0.1j vs v0.10.4 vs libbitcoinkernel)
 uv run --with py-bitcoinkernel python3 bip66_strict_der_differential_lab.py
 
+# Run the LIVE BIP-65 CLTV Timelock Differential Lab (v0.10.4 vs v0.16.3 vs v29.0 vs libbitcoinkernel)
+uv run --with py-bitcoinkernel python3 bip65_cltv_differential_lab.py
+
 # Run the 6-Engine Strict Mainnet Differential Auditor (v0.7.2 | v0.8.0 | v0.16.2 | v0.16.3 | v29.0 | libbitcoinkernel)
 uv run --with py-bitcoinkernel python3 mainnet_differential_auditor.py
 

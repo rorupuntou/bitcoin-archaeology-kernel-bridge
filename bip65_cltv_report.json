@@ -1,0 +1,35 @@
+{
+  "incident": "BIP-65 OP_CHECKLOCKTIMEVERIFY (December 2015)",
+  "activation_height_regtest": 1351,
+  "lock_height_required": 5000,
+  "premature_tx_nlocktime": 0,
+  "premature_txid": "fd5ab36ff729e6efa6ea3f1078f12afeb3cd4688f7a41b28e9f1923d085320ec",
+  "verdicts": {
+    "bitcoind_v0_10_4": {
+      "accepted": true,
+      "height": 1352,
+      "result": null,
+      "ms": 1.867
+    },
+    "bitcoind_v0_16_3": {
+      "accepted": false,
+      "height": 1351,
+      "result": "block-validation-failed",
+      "ms": 2.652
+    },
+    "bitcoind_v29_0": {
+      "accepted": false,
+      "height": 1351,
+      "result": "mandatory-script-verify-flag-failed (Locktime requirement not satisfied)",
+      "ms": 1.729
+    },
+    "libbitcoinkernel": {
+      "accepted_block": false,
+      "height": 1351,
+      "script_verify_p2sh_only": true,
+      "script_verify_p2sh_cltv": false,
+      "script_verify_control_nlocktime_5000": true,
+      "ms": 0.684
+    }
+  }
+}
