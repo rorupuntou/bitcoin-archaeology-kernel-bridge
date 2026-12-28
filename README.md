@@ -1,14 +1,15 @@
 # 🏛️ Bitcoin Archaeological Suite & libbitcoinkernel Consensus Bridge
 
-An open-source, reproducible research environment to compile and run historical Bitcoin nodes (**v0.01/v0.1**, **v0.8.0**, **v0.9.3**, **v0.10.4**, and **v0.16.3**) natively on modern Linux systems (bare-metal, no VMs, no containers) using **Nix Flakes**, and to audit historical consensus evolution directly against Bitcoin Core's next-generation consensus engine: **`libbitcoinkernel`**.
+An open-source, reproducible research environment to compile and run historical Bitcoin nodes (**v0.01/v0.1**, **v0.7.2**, **v0.8.0**, **v0.9.3**, **v0.10.4**, **v0.16.2/v0.16.3**, and **v29.0**) natively on modern Linux systems (bare-metal, no VMs, no containers) using **Nix Flakes**, and to audit historical consensus evolution directly against Bitcoin Core's next-generation consensus engine: **`libbitcoinkernel`**.
 
 ---
 
 ## 📂 Repository Structure
 
 ```text
-├── flake.nix                          # Unified Nix Flake (pinned devShells: v0_1, v0_8, v0_9, v0_10, v0_16, kernel)
+├── flake.nix                          # Unified Nix Flake (pinned packages & devShells: v0_1..v29_0, db48-bin, kernel)
 ├── flake.lock                         # Pinned nixpkgs revision for reproducible environments
+├── pyproject.toml                     # uv / pytest configuration (`tests/`, `test/`, `kernel` & `historical` markers)
 ├── shell.nix                          # Legacy Nix shell for Bitcoin v0.01 / v0.1 ALPHA
 ├── nix/
 │   ├── v0.1/makefile.unix             # Dedicated Linux Makefile for Bitcoin v0.1 (wxWidgets 3.2 GUI + bitcoind)
@@ -17,14 +18,45 @@ An open-source, reproducible research environment to compile and run historical 
 │   ├── v0.10/shell.nix                # Bitcoin Core v0.10.4 (OpenSSL 1.1.1w, BDB 4.8, Qt5 Wayland)
 │   └── v0.16/shell.nix                # Bitcoin Core v0.16.3 (SegWit / Bech32, OpenSSL 1.1.1w, Qt5 XCB/Wayland)
 ├── docs/
-│   └── v0.1-linux-port.md             # Technical breakdown of v0.1 Win32 -> Linux portability patches
-├── scripts/                           # Portable GUI launchers (gui_01.sh, gui_08.sh, gui_09.sh, gui_010.sh, gui_16.sh)
-├── fixtures/                          # Minimal self-contained historical fixtures (sample_blk0001.dat, block281.hex)
+│   ├── v0.1-linux-port.md             # Technical breakdown of v0.1 Win32 -> Linux portability patches
+│   ├── mainnet-viability-report.md    # Strict offline mainnet viability evaluation (6 engines + blockers)
+│   └── cross-version-chain-report.md  # Track A continuity, direct datadir handoff, and Track B boundaries
+├── engines/
+│   ├── base.py                        # ConsensusEngine protocol, ExecutionRequest / EngineResult schemas
+│   ├── kernel_engine.py               # libbitcoinkernel (py-bitcoinkernel) script & block_chainstate adapter
+│   └── historical_engine.py           # Version-aware isolated subprocess adapter for Nix-built bitcoind
+├── fixtures/
+│   ├── loader.py                      # Strict TOML manifest loader, SHA-256 & path validator, UTXO seed loader
+│   ├── generators/                    # Deterministic payload & seed-chain generators (bip50, bip65, bip66, block102, cves)
+│   ├── bip50/                         # `bip50_block_225430_bdb_locks`, `natural_9000/`, `compacted_9000/`
+│   ├── bip65_cltv/ & bip65_cltv_script/
+│   ├── bip66_strict_der/
+│   ├── block_102_v0162/               # `cve_2018_17144_block_102_v0_16_2`
+│   ├── cross_version_legacy_chain/    # 107-block seed + Block #108 spanning 8 engines
+│   ├── cve_2010_5139/
+│   ├── cve_2010_5141/ & cve_2010_5141_block/
+│   ├── zombie_coinbase_script_flags/
+│   ├── sample_blk0001.dat             # Minimal Satoshi mainnet fixture
+│   └── block281.hex                   # Orphaned block #281 fixture
+├── scripts/
+│   ├── check_nix_store_paths.py       # Read-only pre-check for pbk, db48-bin, and historical Nix binaries
+│   └── ...                            # Portable GUI & node launchers (gui_01..16.sh, node_072..290.sh)
+├── tools/
+│   ├── detect_toolchain.py            # Automated build-file & Nix toolchain detector prototype
+│   └── cross_version_chain_experiment.py # Track A continuity, datadir handoff, and Track B boundary runner
+├── tests/
+│   ├── conftest.py                    # Isolated .work_datadir/ lifecycle & --diff-report (JSON + Markdown)
+│   ├── test_differential_suite.py     # Parametrized runner over all fixtures/*/fixture.toml manifests
+│   ├── test_loader_and_isolation.py   # Schema, path, SHA-256, BDB compaction, and --diff-report unit tests
+│   ├── test_mainnet_viability.py      # Strict offline mainnet tests (kernel + historical)
+│   └── test_cross_version_chain.py    # Track A, datadir handoff, and Track B verification tests
+├── test/
+│   ├── test_historical_consensus.py   # Core libbitcoinkernel consensus regression suite
+│   └── test_toolchain_detector.py     # Toolchain detector unit tests
 ├── historical_kernel_auditor.py       # Dual-mode libbitcoinkernel auditor with granular parse / init / validate timers
 ├── consensus_divergence_lab.py        # Reproduces CVE-2010-5139, BIP-30/34, Mar 2013 BDB fork & BIP-66 Strict DER
 ├── test_bip_consensus_rules.py        # Live C++ ScriptVerificationFlags matrix (v0.1 NONE -> Taproot ALL)
 ├── test_kernel_dat_pipeline.py        # Pipeline verification for raw .dat block ingestion
-├── test/test_historical_consensus.py  # Pytest regression suite (10 passing tests)
 └── SATOSHI_README.txt                 # Original Bitcoin v0.01 ALPHA README by Satoshi Nakamoto (2009)
 ```
 
@@ -48,8 +80,11 @@ All historical environments and declarative headless daemons are pinned in [`fla
 
 ```bash
 # Declarative historical packages (built from official source with verified SHA-256)
+nix build .#db48-bin           # Berkeley DB 4.8 utilities (db_dump, db_load) for BIP-50 compaction
 nix build .#bitcoind-v0_7_2    # Pre-LevelDB BDB 4.8 era (March 2013 fork) with OpenSSL 1.0.2u
+nix build .#bitcoind-v0_7_2-regtest # v0.7.2 anchored on regtest genesis (0f9188f1...) with unmodified BDB 4.8
 nix build .#bitcoind-v0_8_0    # LevelDB milestone (March 2013 fork) with OpenSSL 1.0.2u
+nix build .#bitcoind-v0_8_0-regtest # v0.8.0 anchored on regtest genesis (0f9188f1...) with unmodified LevelDB
 nix build .#bitcoind-v0_9_3    # Pre-BIP-66 lax BER era with authentic Oct 2014 OpenSSL 1.0.1j
 nix build .#bitcoind-v0_10_4   # BIP-66 Strict DER era with OpenSSL 1.0.2u
 nix build .#bitcoind-v0_16_2   # Vulnerable to CVE-2018-17144 (for differential testing)
@@ -69,6 +104,14 @@ nix develop .#kernel           # libbitcoinkernel Python/uv audit environment
 
 # Automated build-file & Nix toolchain detector prototype
 python3 tools/detect_toolchain.py /path/to/bitcoin-source --emit-nix
+```
+
+Pre-checking flake outputs and verifying all Nix store paths (`pbk`, `db48-bin`, and historical `bitcoind` binaries) in Fish shell:
+
+```fish
+nix flake check --no-build
+uv run python scripts/check_nix_store_paths.py
+uv run python scripts/check_nix_store_paths.py --require-all --network regtest
 ```
 
 *(Legacy `nix-shell nix/<version>/shell.nix` files remain available for non-flake setups.)*
@@ -108,9 +151,29 @@ uv run --with py-bitcoinkernel python3 bip65_cltv_differential_lab.py
 # Run the 6-Engine Strict Mainnet Differential Auditor (v0.7.2 | v0.8.0 | v0.16.2 | v0.16.3 | v29.0 | libbitcoinkernel)
 uv run --with py-bitcoinkernel python3 mainnet_differential_auditor.py
 
-# Run the full pytest regression suite
-uv run --with py-bitcoinkernel --with pytest pytest -v
+# Run the full pytest differential & regression suite (110 tests across tests/ and test/)
+uv run pytest
 ```
+
+### Pytest Ergonomics, Markers & `--diff-report` Telemetry
+
+[`pyproject.toml`](pyproject.toml) configures `pytest` across [`tests/`](tests/) and [`test/`](test/) with explicit markers so you can iterate quickly on `libbitcoinkernel` without spawning historical `bitcoind` subprocesses, or run the full cross-era differential matrix:
+
+```fish
+# Fast libbitcoinkernel-only suite (33 tests; zero bitcoind subprocesses)
+uv run pytest -m kernel
+
+# Fast kernel + unit/loader/toolchain suite (62 tests; excludes historical daemons)
+uv run pytest -m "not historical"
+
+# Historical daemon differential & experiment tests only (48 tests)
+uv run pytest -m historical
+
+# Full 110-test suite with paired JSON & Markdown telemetry reports
+uv run pytest --diff-report=.work_datadir/diff_report
+```
+
+- **Telemetry Schema (`--diff-report=<path>`):** [`tests/conftest.py`](tests/conftest.py) writes paired `.json` and `.md` reports containing `payload_sha256`, `engine_version`, `binary_path`, `duration_ms`, `chainman_load_ms`, `validation_ms`, `startup_ms`, `seed_load_ms`, and `bdb_compaction_ms`. Paths under system temp or shared-memory directories are rejected fail-fast, and all temporary execution state is isolated under `.work_datadir/` and removed on teardown.
 
 ### Transparent Benchmark Breakdown
 
@@ -154,6 +217,61 @@ Passing different bitmask combinations lets us run the **exact same transaction*
 * `0x000605` (`+ CHECKLOCKTIMEVERIFY | CHECKSEQUENCEVERIFY`) — BIP-65 / BIP-112 (2016)
 * `0x000805` (`+ WITNESS`) — BIP-141 SegWit (2017)
 * `0x020e15` (`ALL`, including Taproot — requires `PrecomputedTransactionData` spent outputs) — BIP-341 (2021+)
+
+---
+
+## 📦 Declarative Differential Fixture Catalog & `HistoricalEngine`
+
+[`fixtures/loader.py`](fixtures/loader.py) enforces a strict `schema_version = 1` TOML manifest format (`fixtures/**/fixture.toml`) with raw-byte SHA-256 verification before any engine runs, strict separation between `script` and `block_chainstate` modes, workspace-relative path validation (rejecting external temp/shared-memory roots and `..`), and verified `utxo_seed.toml` chains. [`tests/test_differential_suite.py`](tests/test_differential_suite.py) executes all **12 manifests** across `libbitcoinkernel` and the Nix-pinned historical binaries (`110/110` tests passing when all Nix store outputs are realized via `uv run python scripts/check_nix_store_paths.py --build-missing`; use `-m kernel` or `-m "not historical"` when running without historical daemons):
+
+| Fixture ID | Manifest | Mode / Network | Engines Compared & Outcome |
+| :--- | :--- | :--- | :--- |
+| `zombie_coinbase_script_flags` | [`fixtures/zombie_coinbase_script_flags/fixture.toml`](fixtures/zombie_coinbase_script_flags/fixture.toml) | `script` / `mainnet` | `libbitcoinkernel`: non-strict BER `pass` under `NONE`/`P2SH`, `fail` under `DERSIG`/`P2SH\|DERSIG`/`ALL` |
+| `cve_2018_17144_block_102_v0_16_2` | [`fixtures/block_102_v0162/fixture.toml`](fixtures/block_102_v0162/fixture.toml) | `block_chainstate` / `regtest` | `v0.16.2` (`pass`) vs `v0.16.3`, `v29.0`, `libbitcoinkernel` (`fail`: duplicate inputs) |
+| `bip50_block_225430_bdb_locks` | [`fixtures/bip50/fixture.toml`](fixtures/bip50/fixture.toml) | `block_chainstate` / `regtest` | `v0.7.2` (`fail`: BDB lock exhaustion) vs `v0.8.0`, `v29.0`, `libbitcoinkernel` (`pass`) |
+| `bip50_natural_9000` | [`fixtures/bip50/natural_9000/fixture.toml`](fixtures/bip50/natural_9000/fixture.toml) | `block_chainstate` / `regtest` | Intra-`v0.7.2` ~9,000-input block with natural `blkindex.dat`: `v0.7.2` (`fail`: BDB lock exhaustion) vs `v0.8.0`, `v29.0`, `libbitcoinkernel` (`pass`) |
+| `bip50_compacted_9000` | [`fixtures/bip50/compacted_9000/fixture.toml`](fixtures/bip50/compacted_9000/fixture.toml) | `block_chainstate` / `regtest` | Same ~9,000-input block after `bdb_compaction = "db_dump_load"` (`db48-bin` `db_dump \| db_load` on `blkindex.dat`): `v0.7.2` (`pass`) |
+| `bip66_strict_der` | [`fixtures/bip66_strict_der/fixture.toml`](fixtures/bip66_strict_der/fixture.toml) | `block_chainstate` / `regtest` | Non-strict BER at `#752`: `v0.9.3` (OpenSSL 1.0.1j, `pass`) vs `v0.10.4`, `v29.0`, `libbitcoinkernel` (`fail`) |
+| `bip65_cltv` | [`fixtures/bip65_cltv/fixture.toml`](fixtures/bip65_cltv/fixture.toml) | `block_chainstate` / `regtest` | Premature CLTV (`nLockTime=0 < 5000`) at `#1,352`: `v0.10.4` (`pass`) vs `v0.16.3`, `v29.0`, `libbitcoinkernel` (`fail`) |
+| `bip65_cltv_script` | [`fixtures/bip65_cltv_script/fixture.toml`](fixtures/bip65_cltv_script/fixture.toml) | `script` / `mainnet` | `libbitcoinkernel`: `P2SH` (`OP_NOP2`, `pass`) vs `P2SH\|CHECKLOCKTIMEVERIFY` (`fail`) |
+| `cve_2010_5139` | [`fixtures/cve_2010_5139/fixture.toml`](fixtures/cve_2010_5139/fixture.toml) | `block_chainstate` / `regtest` | `int64` wraparound output (`9,223,372,036,854,277,039` sats x2): `v0.7.2`, `v0.8.0`, `v0.16.3`, `v29.0`, `libbitcoinkernel` (`fail`) |
+| `cve_2010_5141` | [`fixtures/cve_2010_5141/fixture.toml`](fixtures/cve_2010_5141/fixture.toml) | `script` / `mainnet` | `1 OP_RETURN` (`0x51 0x6a`) spend: `libbitcoinkernel` (`fail` under `NONE`, `P2SH`, `ALL`) |
+| `cve_2010_5141_block` | [`fixtures/cve_2010_5141_block/fixture.toml`](fixtures/cve_2010_5141_block/fixture.toml) | `block_chainstate` / `regtest` | Block `#102` `1 OP_RETURN`: `v0.8.0` (`-checkpoints=0`), `v0.9.3`, `v0.16.3`, `v29.0`, `libbitcoinkernel` (`fail`); `v0.7.2` `-testnet` skips script checks below checkpoint `#546` (`pass`) |
+| `cross_version_legacy_chain` | [`fixtures/cross_version_legacy_chain/fixture.toml`](fixtures/cross_version_legacy_chain/fixture.toml) | `block_chainstate` / `regtest` | 107-block seed + Block `#108`: `pass` across all 8 engines (`v0.7.2` through `libbitcoinkernel`) |
+
+### Version-Aware `HistoricalEngine` (`engines/historical_engine.py`)
+
+[`engines/historical_engine.py`](engines/historical_engine.py) executes Nix-built `bitcoind` binaries (`v0.7.2` through `v29.0`) as isolated foreground subprocesses inside `.work_datadir/` (never daemonized and without live P2P networking):
+* **CLI Flag Probing & Modern `v29.0` Isolation:** Probes `bitcoind -?` once per binary to emit only supported flags (`connect_flag`: `-connect=0` on `v0.7.2`–`v0.10.4`, `-noconnect` on `v0.16.2`/`v0.16.3`/`v29.0`; `supports_upnp=False` for `bitcoind_v29_0`; `supports_natpmp` gated by `-?` output; `regtest_uses_testnet_flag=True` with `-regtest` Nix derivations for `v0.7.2`/`v0.8.0`).
+* **Pipe Deadlock Prevention:** Redirects `stdout` to `DEVNULL` and inspects `stderr` + `debug.log`/`db.log` directly so `bitcoind_v29_0`'s default console logging cannot stall a 64 KiB pipe buffer.
+* **BDB Compaction Hook (`bdb_compaction = "db_dump_load"`):** Cleanly stops the seeded `v0.7.2` node, compacts `blkindex.dat` via `db48-bin` (`db_dump | db_load`), clears the BDB environment directory, restarts the node, and records `bdb_compaction_ms` before submitting the ~9,000-input block.
+
+---
+
+## 🌐 Mainnet Viability & Cross-Version Local Chain Experiments
+
+### 1. Strict Offline `mainnet` Viability ([`docs/mainnet-viability-report.md`](docs/mainnet-viability-report.md), [`tests/test_mainnet_viability.py`](tests/test_mainnet_viability.py))
+
+Evaluated offline (`-listen=0 -dnsseed=0` + `-connect=0` / `-noconnect`) across all six engines (`bitcoind_v0_7_2`, `bitcoind_v0_8_0`, `bitcoind_v0_16_2`, `bitcoind_v0_16_3`, `bitcoind_v29_0`, and `libbitcoinkernel`; `105.38 MiB` peak disk footprint at `#2`):
+* **Viable in strict `mainnet`:** Canonical Satoshi Blocks `#1` and `#2`, negative PoW (`0x207fffff` regtest difficulty rejected with `high-hash` / `CheckBlock FAILED` / `INVALID_HEADER`), orphan `#281`, mutated Merkle checks, stateless `Block.check()`, and `script`-mode fixtures (`zombie_coinbase_script_flags`, `cve_2010_5141`, `bip65_cltv_script`).
+* **Blocked for multi-block stateful labs:** Real `mainnet` PoW (`0x1d00ffff`), hardcoded checkpoints up to `#295,000`, high soft-fork activation heights (`#227,931` BIP-34 to `#709,632` Taproot), `nMinimumChainWork` keeping offline nodes in `initialblockdownload: true` (verified on `v29.0` at `#2` with `verificationprogress: 2.10e-9`), and orphaned split blocks absent from canonical `blk*.dat`.
+
+### 2. Cross-Version Local Regtest Chain Continuity & Invalidation ([`tools/cross_version_chain_experiment.py`](tools/cross_version_chain_experiment.py), [`docs/cross-version-chain-report.md`](docs/cross-version-chain-report.md), [`tests/test_cross_version_chain.py`](tests/test_cross_version_chain.py))
+
+* **Track A — 8-Engine Continuity (`101 -> 108`):** Hands off a genesis-anchored chain sequentially through `v0.7.2` -> `v0.8.0` -> `v0.9.3` -> `v0.10.4` -> `v0.16.2` -> `v0.16.3` -> `v29.0` -> `libbitcoinkernel`, with each historical node validating from genesis and mining a UTXO-spending block up to tip `0a415387843605c9e4112e5221aa1107c5253e5977e16c3b12dcd1b5fcc0a535`. Because modern regtest enforces `BIP65Height = 1`, `nVersion = 2` blocks fail on `v29.0` (`bad-version(0x00000002)`) and `libbitcoinkernel`, whereas `nVersion = 4` with BIP-34 coinbase height pushes validates across all 8 eras.
+* **Direct On-Disk LevelDB Datadir Handoff:** Copying a populated `v0.16.2` datadir (height `10`, tip `570fc378...`) boots directly without replay on `v0.16.3`, `v29.0`, and `libbitcoinkernel` (passing `<root>/regtest` to `pbk.load_chainman`), whereas a pre-v0.15 `v0.10.4` per-txid `chainstate/` fails/resets (`v0.16.3` resets to genesis, `v29.0` exits with `Unsupported chainstate database format ... -reindex-chainstate`, `libbitcoinkernel` raises `Failed to create ChainstateManager`).
+* **Track B — Legacy-Valid Invalidation Boundaries:**
+  * **BIP-66 Non-Strict BER (`#752`):** Accepted by `v0.9.3` (OpenSSL 1.0.1j), rejected by `v0.10.4`, `v29.0`, and `libbitcoinkernel`; accepted by `v0.16.2`/`v0.16.3` due to `v0.16.x` regtest setting `BIP66Height = 1251`.
+  * **BIP-65 Premature CLTV (`#1,352`):** Accepted by `v0.10.4`, rejected by `v0.16.2`, `v0.16.3`, `v29.0`, and `libbitcoinkernel`.
+  * **CVE-2018-17144 Duplicate Inputs (`#102`):** Rejected by `v0.7.2`–`v0.10.4`, accepted by `v0.16.2`, and rejected by `v0.16.3`, `v29.0`, and `libbitcoinkernel`.
+
+```fish
+# Run the Track A + Datadir Handoff + Track B experiment CLI
+uv run python tools/cross_version_chain_experiment.py --report .work_datadir/chain_rep.json
+
+# Run mainnet viability and cross-version continuity tests
+uv run pytest tests/test_mainnet_viability.py tests/test_cross_version_chain.py
+```
 
 ---
 
