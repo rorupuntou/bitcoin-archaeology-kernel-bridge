@@ -1,0 +1,6 @@
+kind = "generator"
+generator = "fixtures.generators.bip65:build_seed_chain"
+seed = 65
+expected_height = 1351
+blocks_sha256 = "3b8749e5ad1d5a8451b4afeee70af362c5129d5a52926ae15445ee28475b078c"
+expected_tip_hash = "20c4b36aa873cbcfb44c654eb30e3d51bc7c7d69bb8de4d0894b00d492ace48a"

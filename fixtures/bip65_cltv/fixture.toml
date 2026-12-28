@@ -1,0 +1,36 @@
+schema_version = 1
+id = "bip65_cltv"
+title = "BIP-65 OP_CHECKLOCKTIMEVERIFY: pre-CLTV (v0.10.4) vs CLTV enforced (v0.16.3 / v29.0 / kernel)"
+mode = "block_chainstate"
+network = "regtest"
+
+[payload]
+kind = "generator"
+generator = "fixtures.generators.bip65:build_premature_cltv_block"
+seed = 65
+sha256 = "503a886f557d6c312faf6a10bdd54409291765f4f72f0ee55e315be0c5a4972f"
+
+[chainstate_context]
+height = 1352
+parent_hash = "20c4b36aa873cbcfb44c654eb30e3d51bc7c7d69bb8de4d0894b00d492ace48a"
+utxo_seed = "fixtures/bip65_cltv/utxo_seed.toml"
+timeout_sec = 120
+
+[[expectations]]
+engine = "bitcoind_v0_10_4"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_16_3"
+expected = "fail"
+error_match = "block-validation-failed"
+
+[[expectations]]
+engine = "bitcoind_v29_0"
+expected = "fail"
+error_match = "mandatory-script-verify-flag-failed"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+expected = "fail"
+error_match = "CONSENSUS"

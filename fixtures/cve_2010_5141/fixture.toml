@@ -1,0 +1,34 @@
+schema_version = 1
+id = "cve_2010_5141"
+title = "CVE-2010-5141: '1 OP_RETURN' (0x51 0x6a) scriptSig spending P2PK UTXO (script mode)"
+mode = "script"
+network = "mainnet"
+
+[payload]
+kind = "generator"
+generator = "fixtures.generators.cve_2010_5141:build_op_return_spend_tx"
+seed = 5141
+sha256 = "c9136870136e7f385b2a37dc7434a4c999d05954a10b255e4aec272fec4f822d"
+
+[script_context]
+input_index = 0
+amount_sats = 5000000000
+script_pubkey_hex = "41048b48e109f432a490522f8d0e9e833443809f65b8aa2558b94c1c15eb0fd3e24f32d58a088a2b0e5e694d05e7b981e5c9750827646eb81debc816c3c667eea5fdac"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+flags = ["NONE"]
+expected = "fail"
+error_match = "SCRIPT_VERIFY_FAILED"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+flags = ["P2SH"]
+expected = "fail"
+error_match = "SCRIPT_VERIFY_FAILED"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+flags = ["ALL"]
+expected = "fail"
+error_match = "SCRIPT_VERIFY_FAILED"

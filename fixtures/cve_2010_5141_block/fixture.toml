@@ -1,0 +1,49 @@
+schema_version = 1
+id = "cve_2010_5141_block"
+title = "CVE-2010-5141 (block_chainstate): Block #102 spending P2PK coinbase with scriptSig = OP_1 OP_RETURN"
+mode = "block_chainstate"
+network = "regtest"
+
+[payload]
+kind = "generator"
+generator = "fixtures.generators.cve_2010_5141:build_op_return_spend_block"
+seed = 5141
+sha256 = "6684d3a5e276557a608109441aceb80adf5335a48e6a7ee822c9b781336d75ea"
+
+[chainstate_context]
+height = 102
+parent_hash = "7e6e622dc3081f145014f3e4eacf6d8a608e773310a867e79df633324a812c5c"
+utxo_seed = "fixtures/cve_2010_5141_block/utxo_seed.toml"
+timeout_sec = 90
+engine_args = { bitcoind_v0_8_0 = ["-checkpoints=0"] }
+
+[[expectations]]
+engine = "libbitcoinkernel"
+expected = "fail"
+error_match = "CONSENSUS"
+
+# bitcoind_v0_7_2 uses -testnet (testnet3), which has Checkpoints::GetTotalBlocksEstimate() == 546
+# and lacks -checkpoints=0, so ConnectBlock() skips fScriptChecks below height 546.
+[[expectations]]
+engine = "bitcoind_v0_7_2"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_8_0"
+expected = "fail"
+error_match = "AcceptBlock FAILED"
+
+[[expectations]]
+engine = "bitcoind_v0_9_3"
+expected = "fail"
+error_match = "InvalidChainFound"
+
+[[expectations]]
+engine = "bitcoind_v0_16_3"
+expected = "fail"
+error_match = "block-validation-failed"
+
+[[expectations]]
+engine = "bitcoind_v29_0"
+expected = "fail"
+error_match = "mandatory-script-verify-flag-failed"

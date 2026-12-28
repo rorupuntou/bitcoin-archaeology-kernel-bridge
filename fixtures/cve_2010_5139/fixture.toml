@@ -1,0 +1,42 @@
+schema_version = 1
+id = "cve_2010_5139"
+title = "CVE-2010-5139: Value-overflow transaction (two 9,223,372,036,854,277,039-sat outputs, int64 wraparound)"
+mode = "block_chainstate"
+network = "regtest"
+
+[payload]
+kind = "generator"
+generator = "fixtures.generators.cve_2010_5139:build_int64_overflow_block"
+seed = 5139
+sha256 = "056ab9ff461f0697d93f13069aa1ff9d03699f3ab174fc915e93be03c6f382ea"
+
+[chainstate_context]
+height = 102
+parent_hash = "245abb20f7d170861403c42b37fd05af725e20da342e62dacefa8d923d9d8692"
+utxo_seed = "fixtures/cve_2010_5139/utxo_seed.toml"
+timeout_sec = 90
+
+[[expectations]]
+engine = "libbitcoinkernel"
+expected = "fail"
+error_match = "CONSENSUS"
+
+[[expectations]]
+engine = "bitcoind_v0_7_2"
+expected = "fail"
+error_match = "CheckBlock FAILED"
+
+[[expectations]]
+engine = "bitcoind_v0_8_0"
+expected = "fail"
+error_match = "CheckBlock FAILED"
+
+[[expectations]]
+engine = "bitcoind_v0_16_3"
+expected = "fail"
+error_match = "bad-txns-vout-toolarge"
+
+[[expectations]]
+engine = "bitcoind_v29_0"
+expected = "fail"
+error_match = "bad-txns-vout-toolarge"

@@ -1,0 +1,6 @@
+kind = "generator"
+generator = "fixtures.generators.cve_2010_5141:build_seed_chain"
+seed = 5141
+expected_height = 101
+blocks_sha256 = "6bbd7a4e4644e86cebbd2ebff10661fe58a67a2e7a0807a21c635a1a47968344"
+expected_tip_hash = "7e6e622dc3081f145014f3e4eacf6d8a608e773310a867e79df633324a812c5c"

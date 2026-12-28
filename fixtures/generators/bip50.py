@@ -138,8 +138,33 @@ def _mine_block(
         nonce += 1
 
 
+def _build_fanin_block(
+    prev_hash: bytes,
+    blk_time: int,
+    utxos: tuple[tuple[bytes, int, int], ...] | list[tuple[bytes, int, int]],
+    p2sh_spk: bytes,
+    tag: bytes,
+    height: int = 160,
+) -> bytes:
+    cb_raw, cb_hash = _make_coinbase_tx(height, tag, p2sh_spk)
+    fanin_txs = [(cb_raw, cb_hash)]
+    chunk = 50
+    for i in range(0, len(utxos), chunk):
+        grp = utxos[i : i + chunk]
+        total_in = sum(v for _, _, v in grp)
+        tx_raw, tx_hash = _make_p2sh_tx(
+            [(h, vout) for h, vout, _ in grp],
+            [(total_in - 50_000, p2sh_spk)],
+        )
+        fanin_txs.append((tx_raw, tx_hash))
+    target_block, _ = _mine_block(prev_hash, blk_time, fanin_txs)
+    return target_block
+
+
 @lru_cache(maxsize=4)
-def _generate_bundle(seed: int = 225430) -> tuple[tuple[bytes, ...], bytes]:
+def _generate_chain_state(
+    seed: int = 225430,
+) -> tuple[tuple[bytes, ...], bytes, int, tuple[tuple[bytes, int, int], ...], bytes]:
     num_utxos = 16000
     pad_outputs_per_tx = 75
     p2sh_spk = b"\xa9\x14" + _hash160(REDEEM_SCRIPT) + b"\x87"
@@ -203,23 +228,17 @@ def _generate_bundle(seed: int = 225430) -> tuple[tuple[bytes, ...], bytes]:
         blk_raw, prev_hash = _mine_block(prev_hash, t, blk_txs)
         blocks.append(blk_raw)
 
-    # 4. Target block #160 spending all 16,000 distinct prev_txids across 50-input txs.
-    height += 1
-    t += 1201
-    cb_raw, cb_hash = _make_coinbase_tx(height, seed_tag + b"target", p2sh_spk)
-    fanin_txs = [(cb_raw, cb_hash)]
-    chunk = 50
-    for i in range(0, len(distinct_utxos), chunk):
-        grp = distinct_utxos[i : i + chunk]
-        total_in = sum(v for _, _, v in grp)
-        tx_raw, tx_hash = _make_p2sh_tx(
-            [(h, vout) for h, vout, _ in grp],
-            [(total_in - 50_000, p2sh_spk)],
-        )
-        fanin_txs.append((tx_raw, tx_hash))
-    target_block, _ = _mine_block(prev_hash, t, fanin_txs)
+    return tuple(blocks), prev_hash, t, tuple(distinct_utxos), p2sh_spk
 
-    return tuple(blocks), target_block
+
+@lru_cache(maxsize=4)
+def _generate_bundle(seed: int = 225430) -> tuple[tuple[bytes, ...], bytes]:
+    blocks, prev_hash, t, distinct_utxos, p2sh_spk = _generate_chain_state(seed)
+    seed_tag = struct.pack("<I", seed)
+    target_block = _build_fanin_block(
+        prev_hash, t + 1201, distinct_utxos, p2sh_spk, seed_tag + b"target", height=160
+    )
+    return blocks, target_block
 
 
 def build_seed_chain(seed: int = 225430) -> list[bytes]:
@@ -232,3 +251,18 @@ def build_lock_exhaustion_block(seed: int = 225430) -> bytes:
     """Return deterministic target Block #160 exhausting BDB 4.8's 10,000-lock table."""
     _blocks, target = _generate_bundle(seed)
     return target
+
+
+@lru_cache(maxsize=4)
+def build_intra_v07_lock_block(seed: int = 225430) -> bytes:
+    """Return deterministic Block #160 (~9,000 distinct prev_txids) reproducing intra-v0.7.2 divergence."""
+    _blocks, prev_hash, t, distinct_utxos, p2sh_spk = _generate_chain_state(seed)
+    seed_tag = struct.pack("<I", seed)
+    return _build_fanin_block(
+        prev_hash,
+        t + 1201,
+        distinct_utxos[:9000],
+        p2sh_spk,
+        seed_tag + b"target9k",
+        height=160,
+    )

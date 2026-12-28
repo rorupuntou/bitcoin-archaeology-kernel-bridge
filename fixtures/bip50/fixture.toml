@@ -14,7 +14,7 @@ sha256 = "bbc397e458a25f6385d3d9dfd6e4916461efbff27d340a54268816ddfd3e6f98"
 height = 160
 parent_hash = "20d28abc91e61ca268b24817212eec52f073097d66fca21881c31fa6ee0b6688"
 utxo_seed = "fixtures/bip50/utxo_seed.toml"
-timeout_sec = 60
+timeout_sec = 120
 engine_args = { bitcoind_v0_7_2 = ["-dbcache=25"] }
 
 [[expectations]]
@@ -23,6 +23,10 @@ expected = "pass"
 
 [[expectations]]
 engine = "bitcoind_v0_8_0"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v29_0"
 expected = "pass"
 
 [[expectations]]

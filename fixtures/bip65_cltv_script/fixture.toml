@@ -1,0 +1,27 @@
+schema_version = 1
+id = "bip65_cltv_script"
+title = "BIP-65 CLTV script-flag differential: P2SH (OP_NOP2) vs P2SH+CHECKLOCKTIMEVERIFY"
+mode = "script"
+network = "mainnet"
+
+[payload]
+kind = "generator"
+generator = "fixtures.generators.bip65:build_premature_cltv_tx"
+seed = 65
+sha256 = "4c1c77d15f64e181ad1249713dce3d314515072b90f7f7db2eabcd8839949dde"
+
+[script_context]
+input_index = 0
+amount_sats = 5000000000
+script_pubkey_hex = "a9147518f64eb0e08a61449fd32ae1ccbe4919f96db687"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+flags = ["P2SH"]
+expected = "pass"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+flags = ["P2SH", "CHECKLOCKTIMEVERIFY"]
+expected = "fail"
+error_match = "SCRIPT_VERIFY_FAILED"

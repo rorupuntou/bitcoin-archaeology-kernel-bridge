@@ -1,0 +1,36 @@
+schema_version = 1
+id = "bip66_strict_der"
+title = "BIP-66 Strict DER: OpenSSL 1.0.1j lax BER (v0.9.3) vs BIP-66 enforcement (v0.10.4 / v29.0 / kernel)"
+mode = "block_chainstate"
+network = "regtest"
+
+[payload]
+kind = "generator"
+generator = "fixtures.generators.bip66:build_non_strict_ber_block"
+seed = 66
+sha256 = "b61b22ad40e9ee1451078e9395e13bb36f705fff75f771bde5d1286d3ac2ff4e"
+
+[chainstate_context]
+height = 752
+parent_hash = "631cf140efa6653bc4229f317f33b1d66c331d5ed2e6325b47a8c16f74003695"
+utxo_seed = "fixtures/bip66_strict_der/utxo_seed.toml"
+timeout_sec = 120
+
+[[expectations]]
+engine = "bitcoind_v0_9_3"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_10_4"
+expected = "fail"
+error_match = "rejected"
+
+[[expectations]]
+engine = "bitcoind_v29_0"
+expected = "fail"
+error_match = "mandatory-script-verify-flag-failed"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+expected = "fail"
+error_match = "CONSENSUS"

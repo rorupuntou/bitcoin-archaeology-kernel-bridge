@@ -25,6 +25,11 @@ expected = "fail"
 error_match = "bad-txns-inputs-duplicate"
 
 [[expectations]]
+engine = "bitcoind_v29_0"
+expected = "fail"
+error_match = "bad-txns-inputs-duplicate"
+
+[[expectations]]
 engine = "libbitcoinkernel"
 expected = "fail"
 error_match = "CONSENSUS"
