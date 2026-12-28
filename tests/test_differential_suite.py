@@ -26,7 +26,12 @@ def _collect_cases() -> list[Any]:
         for expectation in fixture.expectations:
             flags_label = ",".join(expectation.flags) if expectation.flags else "default"
             test_id = f"{fixture.id}[{expectation.engine}:{flags_label}]"
-            cases.append(pytest.param(fixture, expectation, id=test_id))
+            marker = (
+                pytest.mark.kernel
+                if expectation.engine == "libbitcoinkernel"
+                else pytest.mark.historical
+            )
+            cases.append(pytest.param(fixture, expectation, id=test_id, marks=marker))
     return cases
 
 
@@ -80,14 +85,22 @@ def test_differential_consensus_fixture(
     differential_records.append(
         {
             "fixture_id": fixture.id,
+            "mode": fixture.mode,
+            "network": fixture.network,
+            "payload_sha256": fixture.payload_sha256,
             "engine": result.engine_name,
+            "engine_version": result.metadata.get("engine_version", "unknown"),
+            "binary_path": result.metadata.get("binary_path"),
             "flags": flags_label,
             "expected": expectation.expected,
             "obtained": result.status.value,
-            "reason": result.reason,
             "duration_ms": result.duration_ms,
             "chainman_load_ms": result.metadata.get("chainman_load_ms"),
             "validation_ms": result.metadata.get("validation_ms"),
+            "startup_ms": result.metadata.get("startup_ms"),
+            "seed_load_ms": result.metadata.get("seed_load_ms"),
+            "bdb_compaction_ms": result.metadata.get("bdb_compaction_ms"),
+            "reason": result.reason,
         }
     )
 

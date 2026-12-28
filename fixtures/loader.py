@@ -17,6 +17,7 @@ ALLOWED_MODES: frozenset[str] = frozenset({"script", "block_chainstate"})
 ALLOWED_NETWORKS: frozenset[str] = frozenset({"mainnet", "regtest"})
 ALLOWED_PAYLOAD_KINDS: frozenset[str] = frozenset({"inline_hex", "file_hex", "generator"})
 ALLOWED_EXPECTEDS: frozenset[str] = frozenset({"pass", "fail"})
+ALLOWED_BDB_COMPACTIONS: frozenset[str] = frozenset({"none", "db_dump_load"})
 ALLOWED_GENERATOR_PREFIX = "fixtures.generators."
 FORBIDDEN_PATH_TOKENS = ("/tmp/", "/dev/shm/")
 
@@ -139,13 +140,20 @@ def _verify_raw_sha256(raw: bytes, expected_sha256: str, label: str) -> str:
     return actual
 
 
-def _load_utxo_seed(seed_path: Path) -> tuple[list[bytes], str, int]:
-    """Load and verify a utxo_seed.toml file returning (seed_blocks, tip_hash, height)."""
+def _load_utxo_seed(seed_path: Path) -> tuple[list[bytes], str, int, str]:
+    """Load and verify a utxo_seed.toml file returning (seed_blocks, tip_hash, height, bdb_compaction)."""
     try:
         with seed_path.open("rb") as f:
             seed_data = tomllib.load(f)
     except Exception as exc:
         raise FixtureSchemaError(f"Failed to parse utxo_seed {seed_path}: {exc}") from exc
+
+    bdb_compaction = seed_data.get("bdb_compaction", "none")
+    if not isinstance(bdb_compaction, str) or bdb_compaction not in ALLOWED_BDB_COMPACTIONS:
+        raise FixtureSchemaError(
+            f"utxo_seed {seed_path}: bdb_compaction must be one of "
+            f"{sorted(ALLOWED_BDB_COMPACTIONS)}, got {bdb_compaction!r}"
+        )
 
     kind = seed_data.get("kind")
     if kind == "generator":
@@ -194,7 +202,7 @@ def _load_utxo_seed(seed_path: Path) -> tuple[list[bytes], str, int]:
             f"utxo_seed {seed_path}: tip hash mismatch: expected={expected_tip}, actual={actual_tip}"
         )
 
-    return blocks, actual_tip, len(blocks)
+    return blocks, actual_tip, len(blocks), bdb_compaction
 
 
 def load_fixture(manifest_path: Path, workspace_root: Path = REPO_ROOT) -> LoadedFixture:
@@ -338,7 +346,7 @@ def load_fixture(manifest_path: Path, workspace_root: Path = REPO_ROOT) -> Loade
             )
             if not seed_path.is_file():
                 raise FixtureLoadError(f"{manifest_path}: utxo_seed file not found: {seed_path}")
-            seed_blocks, seed_tip, seed_height = _load_utxo_seed(seed_path)
+            seed_blocks, seed_tip, seed_height, bdb_compaction = _load_utxo_seed(seed_path)
             if "parent_hash" in raw_cc and raw_cc["parent_hash"] != seed_tip:
                 raise FixtureIntegrityError(
                     f"{manifest_path}: parent_hash ({raw_cc['parent_hash']}) != "
@@ -349,6 +357,7 @@ def load_fixture(manifest_path: Path, workspace_root: Path = REPO_ROOT) -> Loade
                     f"{manifest_path}: height ({raw_cc['height']}) != seed_height + 1 ({seed_height + 1})"
                 )
             raw_cc["seed_blocks"] = seed_blocks
+            raw_cc["bdb_compaction"] = bdb_compaction
 
         chainstate_context = raw_cc
 
@@ -404,6 +413,6 @@ def load_fixture(manifest_path: Path, workspace_root: Path = REPO_ROOT) -> Loade
 
 
 def discover_fixture_manifests(fixtures_dir: Path | None = None) -> list[Path]:
-    """Return sorted list of fixture.toml manifests under fixtures/*/."""
+    """Return sorted list of fixture.toml manifests under fixtures/ (recursively)."""
     base = fixtures_dir or (REPO_ROOT / "fixtures")
-    return sorted(base.glob("*/fixture.toml"))
+    return sorted(base.rglob("fixture.toml"))

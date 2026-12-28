@@ -15,6 +15,7 @@ deterministically enforced by the C++ libbitcoinkernel engine:
 ================================================================================
 """
 
+import gc
 import struct
 import pytest
 import pbk
@@ -35,6 +36,8 @@ try:
     from pbk.exceptions import ProcessBlockHeaderException
 except ImportError:
     from pbk.util.exc import ProcessBlockHeaderException
+
+pytestmark = pytest.mark.kernel
 
 # ------------------------------------------------------------------------------
 # Test Vectors (Pure in-memory hex constants, zero external file dependencies)
@@ -241,30 +244,38 @@ def test_block_structure_and_merkle_validation():
     assert st_no_txs.block_validation_result == BlockValidationResult.MUTATED
 
 
-def test_chainstate_manager_header_connection(tmp_path):
+def test_chainstate_manager_header_connection(work_datadir):
     """
-    Spins up an isolated ChainstateManager in tmp_path, anchors on Mainnet Genesis,
+    Spins up an isolated ChainstateManager in work_datadir, anchors on Mainnet Genesis,
     processes Block #1 header with valid Proof-of-Work, and verifies chain tip advancement.
     """
-    chainman = load_chainman(str(tmp_path), chain_type=ChainType.MAINNET)
+    with work_datadir("historical_consensus", "header_connection") as datadir:
+        chainman = load_chainman(str(datadir), chain_type=ChainType.MAINNET)
+        try:
+            h1 = BlockHeader(bytes.fromhex(BLOCK1_HEADER_HEX))
+            state = chainman.process_block_header(h1)
 
-    h1 = BlockHeader(bytes.fromhex(BLOCK1_HEADER_HEX))
-    state = chainman.process_block_header(h1)
+            assert state.validation_mode.name == "VALID"
+            assert chainman.best_entry.height == 1
+        finally:
+            del chainman
+            gc.collect()
 
-    assert state.validation_mode.name == "VALID"
-    assert chainman.best_entry.height == 1
 
-
-def test_orphan_block_header_rejected(tmp_path):
+def test_orphan_block_header_rejected(work_datadir):
     """
     Verifies that passing a disconnected block header (Block #281) whose parent hash
     does not exist in the active chain is immediately caught and rejected by
     libbitcoinkernel raising ProcessBlockHeaderException.
     """
-    chainman = load_chainman(str(tmp_path), chain_type=ChainType.MAINNET)
+    with work_datadir("historical_consensus", "orphan_header") as datadir:
+        chainman = load_chainman(str(datadir), chain_type=ChainType.MAINNET)
+        try:
+            # Attempt to process Block #281 directly without parent blocks #1-#280
+            h281 = BlockHeader(bytes.fromhex(BLOCK281_HEADER_HEX))
 
-    # Attempt to process Block #281 directly without parent blocks #1-#280
-    h281 = BlockHeader(bytes.fromhex(BLOCK281_HEADER_HEX))
-
-    with pytest.raises(ProcessBlockHeaderException):
-        chainman.process_block_header(h281)
+            with pytest.raises(ProcessBlockHeaderException):
+                chainman.process_block_header(h281)
+        finally:
+            del chainman
+            gc.collect()
