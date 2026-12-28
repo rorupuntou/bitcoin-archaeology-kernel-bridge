@@ -1,0 +1,48 @@
+schema_version = 1
+id = "cross_version_legacy_chain"
+title = "Cadena local regtest entre 8 eras (v0.7.2 -> v29.0 -> libbitcoinkernel)"
+mode = "block_chainstate"
+network = "regtest"
+
+[payload]
+kind = "inline_hex"
+sha256 = "ed8977e87e90cfe2313d04a915949b614fab6d55329e228976bfef4817ca4879"
+data = "04000000f7d6111f9cbd1215c28c76b779bbd41eb7380e5787280616f18697e66ba024067c65dbbf9414328018e30f2ff27047666cfe70fec7b99aebbe07000cff5c907112ea494dffff7f20000000000201000000010000000000000000000000000000000000000000000000000000000000000000ffffffff0b016c0845365f7632395f30ffffffff011019062a0100000017a914da1745e9b549bd0bfa1a569971c77eba30cd5a4b8700000000010000000105d9b6bfd755d97c390f01c3eb542da4a7b748d92fff0387fd068807018cf7f900000000020151ffffffff0190e0042a0100000017a914da1745e9b549bd0bfa1a569971c77eba30cd5a4b8700000000"
+
+[chainstate_context]
+height = 108
+parent_hash = "0624a06be69786f116062887570e38b71ed4bb79b7768cc21512bd9c1f11d6f7"
+utxo_seed = "fixtures/cross_version_legacy_chain/utxo_seed.toml"
+timeout_sec = 90
+
+[[expectations]]
+engine = "bitcoind_v0_7_2"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_8_0"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_9_3"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_10_4"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_16_2"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_16_3"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v29_0"
+expected = "pass"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+expected = "pass"
