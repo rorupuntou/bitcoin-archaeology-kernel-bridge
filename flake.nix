@@ -271,6 +271,7 @@
             };
         in
         {
+          db48-bin = legacyPkgs.db48.bin;
           bitcoind-v0_7_2 = mkHistoricalBitcoinPreAutotools {
             version = "0.7.2";
             rev = "v0.7.2";
@@ -315,7 +316,7 @@
           bitcoind-v0_9_3 = mkHistoricalBitcoin0910 {
             version = "0.9.3";
             rev = "v0.9.3";
-            hash = "sha256-LDRnYjUjaaoMHx2bHVtT6AAE2bIweVR0qB8kOCprpW8=";
+            hash = "sha256-nfWXgvcvkIMmGTeErJbYhuUmWUvf7Nb7uZfEDC+fQ94=";
             description = "Historical Bitcoin Core v0.9.3 headless daemon (Pre-BIP-66 with authentic OpenSSL 1.0.1j)";
             opensslPkg = openssl_1_0_1j;
           };
@@ -536,8 +537,8 @@
             name = "bitcoin-v0.16.3";
             buildInputs = with legacyPkgs; [
               glibc
-              libx11
-              libxcb
+              xorg.libX11
+              xorg.libxcb
               libxkbcommon
               openssl_1_1
               boost177
@@ -552,13 +553,12 @@
             ];
             shellHook = ''
               echo "=== Bitcoin Core v0.16.3 Reproducible Environment (Pinned Flake) ==="
-              export QT_COMPOSE_CACHE_DIR=/tmp
               export QT_XKB_CONFIG_ROOT="${legacyPkgs.xkeyboard_config}/etc/X11/xkb"
               export XKB_DEFAULT_ROOT="${legacyPkgs.xkeyboard_config}/etc/X11/xkb"
               export QT_QPA_PLATFORM="''${QT_QPA_PLATFORM:-xcb}"
               ${qtPluginEnv}
               export LD_LIBRARY_PATH="${legacyPkgs.lib.makeLibraryPath (with legacyPkgs; [
-                glibc libx11 libxcb libxkbcommon openssl_1_1 boost177 libevent qt5.qtbase db48 zlib fontconfig freetype
+                glibc xorg.libX11 xorg.libxcb libxkbcommon openssl_1_1 boost177 libevent qt5.qtbase db48 zlib fontconfig freetype
               ])}:''${LD_LIBRARY_PATH:-}"
             '';
           };
@@ -569,6 +569,7 @@
             buildInputs = with pkgs; [
               python313
               uv
+              legacyPkgs.db48.bin
             ];
             shellHook = ''
               echo "=== libbitcoinkernel Consensus Audit Environment (Pinned Flake) ==="

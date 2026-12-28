@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -58,6 +60,9 @@ MAX_RAW_OUTPUT_CHARS = 8192
 class HistoricalBinarySpec:
     flake_attrs: dict[Network, str]
     regtest_uses_testnet_flag: bool = False
+    connect_flag: str = "-connect=0"
+    supports_upnp: bool = True
+    supports_natpmp: bool = True
 
 
 HISTORICAL_REGISTRY: dict[str, HistoricalBinarySpec] = {
@@ -83,17 +88,22 @@ HISTORICAL_REGISTRY: dict[str, HistoricalBinarySpec] = {
     ),
     "bitcoind_v0_16_2": HistoricalBinarySpec(
         flake_attrs={"mainnet": "bitcoind-v0_16_2", "regtest": "bitcoind-v0_16_2"},
+        connect_flag="-noconnect",
     ),
     "bitcoind_v0_16_3": HistoricalBinarySpec(
         flake_attrs={"mainnet": "bitcoind-v0_16_3", "regtest": "bitcoind-v0_16_3"},
+        connect_flag="-noconnect",
     ),
     "bitcoind_v29_0": HistoricalBinarySpec(
         flake_attrs={"mainnet": "bitcoind-v29_0", "regtest": "bitcoind-v29_0"},
+        connect_flag="-noconnect",
+        supports_upnp=False,
     ),
 }
 
 _NIX_OUTPATH_CACHE: dict[str, Path | None] = {}
 _VERSION_CACHE: dict[Path, str] = {}
+_CLI_FLAGS_CACHE: dict[Path, frozenset[str] | None] = {}
 
 
 def _is_timeout_error(exc: BaseException) -> bool:
@@ -312,9 +322,9 @@ class HistoricalEngine:
             _NIX_OUTPATH_CACHE[cache_key] = None
             return None
 
-    def _binary_version(self, binary: Path) -> str:
-        if binary in _VERSION_CACHE:
-            return _VERSION_CACHE[binary]
+    def _probe_help(self, binary: Path) -> tuple[str, frozenset[str] | None]:
+        if binary in _VERSION_CACHE and binary in _CLI_FLAGS_CACHE:
+            return _VERSION_CACHE[binary], _CLI_FLAGS_CACHE[binary]
         try:
             proc = subprocess.run(
                 [str(binary), "-?"],
@@ -323,11 +333,139 @@ class HistoricalEngine:
                 timeout=5,
                 check=False,
             )
-            first_line = (proc.stdout or proc.stderr).strip().splitlines()[0]
+            help_text = (proc.stdout or "") + (
+                "\n" + proc.stderr if proc.stderr and proc.stdout else proc.stderr or ""
+            )
+            lines = help_text.strip().splitlines()
+            first_line = lines[0] if lines else "unknown"
+            if (
+                "-listen" in help_text
+                or "-connect" in help_text
+                or "-datadir" in help_text
+            ):
+                flags: frozenset[str] | None = frozenset(
+                    re.findall(r"(?<![A-Za-z0-9_-])(-[A-Za-z0-9_-]+)", help_text)
+                )
+            else:
+                flags = None
         except Exception as exc:
             first_line = f"unknown ({exc})"
+            flags = None
         _VERSION_CACHE[binary] = first_line
-        return first_line
+        _CLI_FLAGS_CACHE[binary] = flags
+        return first_line, flags
+
+    def _binary_version(self, binary: Path) -> str:
+        version, _ = self._probe_help(binary)
+        return version
+
+    def _supported_cli_flags(self, binary: Path) -> frozenset[str] | None:
+        _, flags = self._probe_help(binary)
+        return flags
+
+    def _resolve_db_tool(self, tool_name: str) -> Path | None:
+        """Resolve db_dump/db_load via DB48_BIN_DIR, PATH, or read-only nix eval."""
+        env_dir = os.environ.get("DB48_BIN_DIR")
+        if env_dir:
+            cand = Path(env_dir) / tool_name
+            if cand.is_file() and os.access(cand, os.X_OK):
+                return cand
+            return None
+
+        which_hit = shutil.which(tool_name)
+        if which_hit:
+            cand = Path(which_hit)
+            if cand.is_file() and os.access(cand, os.X_OK):
+                return cand
+
+        cache_key = f"{self._repo_root}#db48-bin"
+        if cache_key in _NIX_OUTPATH_CACHE:
+            out_dir = _NIX_OUTPATH_CACHE[cache_key]
+            if out_dir is not None:
+                cand = out_dir / tool_name
+                if cand.is_file() and os.access(cand, os.X_OK):
+                    return cand
+            return None
+
+        try:
+            proc = subprocess.run(
+                [
+                    "nix",
+                    "--extra-experimental-features",
+                    "nix-command flakes",
+                    "eval",
+                    "--raw",
+                    f"{self._repo_root}#db48-bin.outPath",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            if proc.returncode != 0:
+                _NIX_OUTPATH_CACHE[cache_key] = None
+                return None
+            out_path = proc.stdout.strip()
+            if not out_path:
+                _NIX_OUTPATH_CACHE[cache_key] = None
+                return None
+            bin_dir = Path(out_path) / "bin"
+            _NIX_OUTPATH_CACHE[cache_key] = bin_dir
+            cand = bin_dir / tool_name
+            if cand.is_file() and os.access(cand, os.X_OK):
+                return cand
+            return None
+        except Exception:
+            _NIX_OUTPATH_CACHE[cache_key] = None
+            return None
+
+    def _build_command(
+        self,
+        *,
+        binary: Path,
+        network: Network,
+        work_dir: Path,
+        rpc_user: str,
+        rpc_pass: str,
+        rpc_port: int,
+        engine_args: tuple[str, ...],
+        spec: HistoricalBinarySpec | None,
+        supported_flags: frozenset[str] | None,
+    ) -> list[str]:
+        cmd = [str(binary)]
+        if network == "regtest":
+            if spec is not None and spec.regtest_uses_testnet_flag:
+                cmd.append("-testnet")
+            else:
+                cmd.append("-regtest")
+
+        connect_flag = spec.connect_flag if spec is not None else "-connect=0"
+        allow_upnp = spec.supports_upnp if spec is not None else True
+        allow_natpmp = spec.supports_natpmp if spec is not None else True
+
+        cmd.extend(["-listen=0", connect_flag, "-dnsseed=0"])
+        if supported_flags is not None:
+            if allow_upnp and "-upnp" in supported_flags:
+                cmd.append("-upnp=0")
+            if allow_natpmp and "-natpmp" in supported_flags:
+                cmd.append("-natpmp=0")
+        else:
+            if allow_upnp:
+                cmd.append("-upnp=0")
+            if allow_natpmp:
+                cmd.append("-natpmp=0")
+
+        cmd.extend(
+            [
+                f"-datadir={work_dir}",
+                "-server=1",
+                f"-rpcuser={rpc_user}",
+                f"-rpcpassword={rpc_pass}",
+                f"-rpcport={rpc_port}",
+                *engine_args,
+            ]
+        )
+        return cmd
 
     def check_available(self, network: Network = "regtest") -> bool:
         """Verify binary exists and is executable without building or side effects."""
@@ -386,6 +524,32 @@ class HistoricalEngine:
             )
 
         ctx = request.chainstate_context or {}
+        bdb_compaction = ctx.get("bdb_compaction", "none")
+        if bdb_compaction not in ("none", "db_dump_load"):
+            return EngineResult(
+                engine_name=self.name,
+                status=EngineStatus.INFRA_ERROR,
+                reason=f"INVALID_BDB_COMPACTION: {bdb_compaction}",
+                duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                exit_code=None,
+                metadata={"binary_path": str(binary)},
+            )
+
+        db_dump_bin: Path | None = None
+        db_load_bin: Path | None = None
+        if bdb_compaction == "db_dump_load":
+            db_dump_bin = self._resolve_db_tool("db_dump")
+            db_load_bin = self._resolve_db_tool("db_load")
+            if db_dump_bin is None or db_load_bin is None:
+                return EngineResult(
+                    engine_name=self.name,
+                    status=EngineStatus.INFRA_ERROR,
+                    reason="BDB_COMPACTION_TOOLS_MISSING: db_dump/db_load not found",
+                    duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                    exit_code=None,
+                    metadata={"binary_path": str(binary)},
+                )
+
         parent_hash_internal_hex: str | None = None
         parent_hash_display = ctx.get("parent_hash")
         if isinstance(parent_hash_display, str) and parent_hash_display:
@@ -404,7 +568,7 @@ class HistoricalEngine:
                 )
 
         request.work_dir.mkdir(parents=True, exist_ok=True)
-        binary_version = self._binary_version(binary)
+        binary_version, supported_flags = self._probe_help(binary)
         spec = HISTORICAL_REGISTRY.get(self._name)
         expected_genesis = (
             REGTEST_GENESIS_HASH if request.network == "regtest" else MAINNET_GENESIS_HASH
@@ -417,37 +581,30 @@ class HistoricalEngine:
         rpc_user = "diff_harness"
         rpc_pass = "diff_harness_local_only"
 
-        cmd = [str(binary)]
-        if request.network == "regtest":
-            if spec is not None and spec.regtest_uses_testnet_flag:
-                cmd.append("-testnet")
-            else:
-                cmd.append("-regtest")
-        cmd.extend(
-            [
-                "-listen=0",
-                "-connect=0",
-                "-dnsseed=0",
-                "-upnp=0",
-                "-natpmp=0",
-                f"-datadir={request.work_dir}",
-                "-server=1",
-                f"-rpcuser={rpc_user}",
-                f"-rpcpassword={rpc_pass}",
-                f"-rpcport={rpc_port}",
-                *request.engine_args,
-            ]
+        cmd = self._build_command(
+            binary=binary,
+            network=request.network,
+            work_dir=request.work_dir,
+            rpc_user=rpc_user,
+            rpc_pass=rpc_pass,
+            rpc_port=rpc_port,
+            engine_args=request.engine_args,
+            spec=spec,
+            supported_flags=supported_flags,
         )
 
         metadata: dict[str, Any] = {
             "binary_path": str(binary),
             "binary_version": binary_version,
+            "engine_version": binary_version,
             "rpc_port": rpc_port,
             "parent_hash_internal_hex": parent_hash_internal_hex,
             "block_hash": payload_block_hash,
             "startup_ms": 0.0,
             "seed_load_ms": 0.0,
             "validation_ms": 0.0,
+            "bdb_compaction": bdb_compaction,
+            "bdb_compaction_ms": None,
             "debug_log_line": "",
         }
 
@@ -598,6 +755,223 @@ class HistoricalEngine:
                         )
                 metadata["seed_load_ms"] = round(
                     (time.perf_counter() - t_seed) * 1000.0, 3
+                )
+
+            # 2b. Optional Berkeley DB compaction hook (db_dump | db_load).
+            if bdb_compaction == "db_dump_load":
+                assert db_dump_bin is not None and db_load_bin is not None
+                t_compact = time.perf_counter()
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out = True
+                    _terminate_process_group(proc)
+                    debug_line, log_tail = _read_forensic_logs(request.work_dir)
+                    metadata["debug_log_line"] = debug_line
+                    return EngineResult(
+                        engine_name=self.name,
+                        status=EngineStatus.TIMEOUT,
+                        reason=f"TIMEOUT before BDB compaction ({request.timeout_sec}s)",
+                        duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                        raw_output=log_tail,
+                        exit_code=proc.returncode,
+                        metadata=metadata,
+                    )
+
+                try:
+                    rpc.call("stop", [], timeout=min(10.0, remaining))
+                    wait_rem = max(1.0, min(15.0, deadline - time.monotonic()))
+                    proc.wait(timeout=wait_rem)
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    _terminate_process_group(proc)
+                    _close_pipes(proc)
+                    proc = None
+                    debug_line, log_tail = _read_forensic_logs(request.work_dir)
+                    metadata["debug_log_line"] = debug_line
+                    return EngineResult(
+                        engine_name=self.name,
+                        status=EngineStatus.TIMEOUT,
+                        reason=f"TIMEOUT stopping bitcoind for BDB compaction ({request.timeout_sec}s)",
+                        duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                        raw_output=log_tail,
+                        exit_code=None,
+                        metadata=metadata,
+                    )
+                except Exception as exc:
+                    _terminate_process_group(proc)
+                    _close_pipes(proc)
+                    proc = None
+                    debug_line, log_tail = _read_forensic_logs(request.work_dir)
+                    metadata["debug_log_line"] = debug_line
+                    return EngineResult(
+                        engine_name=self.name,
+                        status=EngineStatus.INFRA_ERROR,
+                        reason=f"BDB_COMPACTION_STOP_FAILED: {exc}",
+                        duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                        raw_output=log_tail,
+                        exit_code=None,
+                        metadata=metadata,
+                    )
+
+                _close_pipes(proc)
+                proc = None
+
+                blkindex_candidates = (
+                    request.work_dir / "testnet3" / "blkindex.dat",
+                    request.work_dir / "regtest" / "blkindex.dat",
+                    request.work_dir / "blkindex.dat",
+                )
+                blkindex_path = next((p for p in blkindex_candidates if p.is_file()), None)
+                if blkindex_path is None:
+                    debug_line, log_tail = _read_forensic_logs(request.work_dir)
+                    metadata["debug_log_line"] = debug_line
+                    return EngineResult(
+                        engine_name=self.name,
+                        status=EngineStatus.INFRA_ERROR,
+                        reason="BDB_COMPACTION_TARGET_MISSING: blkindex.dat not found",
+                        duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                        raw_output=log_tail,
+                        exit_code=None,
+                        metadata=metadata,
+                    )
+
+                dump_path = blkindex_path.with_name(f"{blkindex_path.name}.dump")
+                compact_path = blkindex_path.with_name(f"{blkindex_path.name}.compact")
+                try:
+                    for tool_bin, tool_args, label in (
+                        (db_dump_bin, ["-f", str(dump_path), str(blkindex_path)], "db_dump"),
+                        (db_load_bin, ["-f", str(dump_path), str(compact_path)], "db_load"),
+                    ):
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            return EngineResult(
+                                engine_name=self.name,
+                                status=EngineStatus.TIMEOUT,
+                                reason=f"TIMEOUT during {label} ({request.timeout_sec}s)",
+                                duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                                exit_code=None,
+                                metadata=metadata,
+                            )
+                        try:
+                            tool_proc = subprocess.run(
+                                [str(tool_bin), *tool_args],
+                                capture_output=True,
+                                text=True,
+                                timeout=remaining,
+                                check=False,
+                            )
+                        except subprocess.TimeoutExpired:
+                            return EngineResult(
+                                engine_name=self.name,
+                                status=EngineStatus.TIMEOUT,
+                                reason=f"TIMEOUT during {label} ({request.timeout_sec}s)",
+                                duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                                exit_code=None,
+                                metadata=metadata,
+                            )
+                        if tool_proc.returncode != 0:
+                            err_out = (tool_proc.stderr or tool_proc.stdout).strip()
+                            return EngineResult(
+                                engine_name=self.name,
+                                status=EngineStatus.INFRA_ERROR,
+                                reason=f"BDB_COMPACTION_FAILED ({label}, code={tool_proc.returncode}): {err_out}",
+                                duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                                raw_output=err_out[:MAX_RAW_OUTPUT_CHARS],
+                                exit_code=tool_proc.returncode,
+                                metadata=metadata,
+                            )
+
+                    os.replace(compact_path, blkindex_path)
+                    shutil.rmtree(blkindex_path.parent / "database", ignore_errors=True)
+                finally:
+                    dump_path.unlink(missing_ok=True)
+                    compact_path.unlink(missing_ok=True)
+
+                rpc_port = _allocate_local_port()
+                metadata["rpc_port"] = rpc_port
+                rpc = _RPCClient(rpc_port, rpc_user, rpc_pass)
+                cmd = self._build_command(
+                    binary=binary,
+                    network=request.network,
+                    work_dir=request.work_dir,
+                    rpc_user=rpc_user,
+                    rpc_pass=rpc_pass,
+                    rpc_port=rpc_port,
+                    engine_args=request.engine_args,
+                    spec=spec,
+                    supported_flags=supported_flags,
+                )
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    start_new_session=True,
+                )
+
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        timed_out = True
+                        _terminate_process_group(proc)
+                        debug_line, log_tail = _read_forensic_logs(request.work_dir)
+                        metadata["debug_log_line"] = debug_line
+                        return EngineResult(
+                            engine_name=self.name,
+                            status=EngineStatus.TIMEOUT,
+                            reason=f"TIMEOUT waiting for restart after BDB compaction ({request.timeout_sec}s)",
+                            duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                            raw_output=log_tail,
+                            exit_code=proc.returncode,
+                            metadata=metadata,
+                        )
+
+                    if proc.poll() is not None:
+                        stderr_text = _read_stderr_nonblocking(proc)
+                        debug_line, log_tail = _read_forensic_logs(request.work_dir)
+                        metadata["debug_log_line"] = debug_line
+                        combined = "\n".join(x for x in (stderr_text.strip(), log_tail) if x)
+                        return EngineResult(
+                            engine_name=self.name,
+                            status=EngineStatus.INFRA_ERROR,
+                            reason=f"EXITED_EARLY_AFTER_COMPACTION (code={proc.returncode}): {debug_line or stderr_text.strip() or 'no output'}",
+                            duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                            raw_output=combined[:MAX_RAW_OUTPUT_CHARS],
+                            exit_code=proc.returncode,
+                            metadata=metadata,
+                        )
+
+                    try:
+                        genesis = rpc.call("getblockhash", [0], timeout=min(1.0, remaining))
+                        if genesis != expected_genesis:
+                            return EngineResult(
+                                engine_name=self.name,
+                                status=EngineStatus.INFRA_ERROR,
+                                reason=f"GENESIS_MISMATCH_AFTER_COMPACTION: expected {expected_genesis}, got {genesis}",
+                                duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                                exit_code=None,
+                                metadata=metadata,
+                            )
+                        post_compact_height = int(
+                            rpc.call("getblockcount", [], timeout=min(1.0, remaining))
+                        )
+                        if post_compact_height != len(seed_blocks):
+                            return EngineResult(
+                                engine_name=self.name,
+                                status=EngineStatus.INFRA_ERROR,
+                                reason=(
+                                    "BDB_COMPACTION_HEIGHT_MISMATCH: "
+                                    f"expected {len(seed_blocks)}, got {post_compact_height}"
+                                ),
+                                duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                                exit_code=None,
+                                metadata=metadata,
+                            )
+                        break
+                    except Exception:
+                        time.sleep(min(0.05, max(0.01, remaining)))
+
+                metadata["bdb_compaction_ms"] = round(
+                    (time.perf_counter() - t_compact) * 1000.0, 3
                 )
 
             # 3. Record pre-state and submit target fixture block.

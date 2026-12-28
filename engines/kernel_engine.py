@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import importlib.metadata
 import importlib.util
 import time
 from typing import Any
@@ -38,8 +39,16 @@ class KernelEngine:
         """Verify pbk is importable without side effects."""
         return importlib.util.find_spec("pbk") is not None
 
+    @staticmethod
+    def _engine_version() -> str:
+        try:
+            return f"py-bitcoinkernel {importlib.metadata.version('py-bitcoinkernel')}"
+        except Exception:
+            return "py-bitcoinkernel unknown"
+
     def run(self, request: ExecutionRequest) -> EngineResult:
         t_total = time.perf_counter()
+        engine_version = self._engine_version()
 
         if not self.check_available():
             return EngineResult(
@@ -48,13 +57,17 @@ class KernelEngine:
                 reason="MISSING_MODULE: py-bitcoinkernel (pbk) is not installed",
                 duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
                 exit_code=None,
-                metadata={"chainman_load_ms": 0.0, "validation_ms": 0.0},
+                metadata={
+                    "engine_version": engine_version,
+                    "chainman_load_ms": 0.0,
+                    "validation_ms": 0.0,
+                },
             )
 
         if request.mode == "script":
-            return self._run_script(request, t_total)
+            return self._run_script(request, t_total, engine_version)
         if request.mode == "block_chainstate":
-            return self._run_block_chainstate(request, t_total)
+            return self._run_block_chainstate(request, t_total, engine_version)
 
         return EngineResult(
             engine_name=self.name,
@@ -62,10 +75,16 @@ class KernelEngine:
             reason=f"UNSUPPORTED_MODE: {request.mode}",
             duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
             exit_code=None,
-            metadata={"chainman_load_ms": 0.0, "validation_ms": 0.0},
+            metadata={
+                "engine_version": engine_version,
+                "chainman_load_ms": 0.0,
+                "validation_ms": 0.0,
+            },
         )
 
-    def _run_script(self, request: ExecutionRequest, t_total: float) -> EngineResult:
+    def _run_script(
+        self, request: ExecutionRequest, t_total: float, engine_version: str
+    ) -> EngineResult:
         import pbk
 
         ctx = request.script_context
@@ -76,7 +95,11 @@ class KernelEngine:
                 reason="MISSING_SCRIPT_CONTEXT",
                 duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
                 exit_code=None,
-                metadata={"chainman_load_ms": 0.0, "validation_ms": 0.0},
+                metadata={
+                    "engine_version": engine_version,
+                    "chainman_load_ms": 0.0,
+                    "validation_ms": 0.0,
+                },
             )
 
         members = pbk.ScriptVerificationFlags.__members__
@@ -90,6 +113,7 @@ class KernelEngine:
                     duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
                     exit_code=None,
                     metadata={
+                        "engine_version": engine_version,
                         "invalid_flag": flag_name,
                         "valid_flags": sorted(members.keys()),
                         "chainman_load_ms": 0.0,
@@ -111,7 +135,11 @@ class KernelEngine:
                 reason=f"SCRIPT_SETUP_ERROR: {exc}",
                 duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
                 exit_code=None,
-                metadata={"chainman_load_ms": 0.0, "validation_ms": 0.0},
+                metadata={
+                    "engine_version": engine_version,
+                    "chainman_load_ms": 0.0,
+                    "validation_ms": 0.0,
+                },
             )
 
         txdata: Any = None
@@ -143,6 +171,7 @@ class KernelEngine:
                 raw_output=str(exc),
                 exit_code=None,
                 metadata={
+                    "engine_version": engine_version,
                     "chainman_load_ms": 0.0,
                     "validation_ms": round(validation_ms, 3),
                     "flags_mask": hex(mask.value),
@@ -153,6 +182,7 @@ class KernelEngine:
 
         flags_label = "|".join(request.flags) if request.flags else "NONE"
         metadata: dict[str, Any] = {
+            "engine_version": engine_version,
             "chainman_load_ms": 0.0,
             "validation_ms": round(validation_ms, 3),
             "flags_mask": hex(mask.value),
@@ -182,7 +212,7 @@ class KernelEngine:
         )
 
     def _run_block_chainstate(
-        self, request: ExecutionRequest, t_total: float
+        self, request: ExecutionRequest, t_total: float, engine_version: str
     ) -> EngineResult:
         import pbk
 
@@ -198,11 +228,29 @@ class KernelEngine:
                 reason=f"UNSUPPORTED_NETWORK: {request.network}",
                 duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
                 exit_code=None,
-                metadata={"chainman_load_ms": 0.0, "validation_ms": 0.0},
+                metadata={
+                    "engine_version": engine_version,
+                    "chainman_load_ms": 0.0,
+                    "validation_ms": 0.0,
+                },
+            )
+
+        ctx = request.chainstate_context or {}
+        if ctx.get("bdb_compaction") == "db_dump_load":
+            return EngineResult(
+                engine_name=self.name,
+                status=EngineStatus.INFRA_ERROR,
+                reason="BDB_COMPACTION_UNSUPPORTED: libbitcoinkernel uses LevelDB, not Berkeley DB",
+                duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
+                exit_code=None,
+                metadata={
+                    "engine_version": engine_version,
+                    "chainman_load_ms": 0.0,
+                    "validation_ms": 0.0,
+                },
             )
 
         request.work_dir.mkdir(parents=True, exist_ok=True)
-        ctx = request.chainstate_context or {}
 
         parent_hash_internal_hex: str | None = None
         parent_hash_display = ctx.get("parent_hash")
@@ -218,7 +266,11 @@ class KernelEngine:
                     reason=f"INVALID_PARENT_HASH: {exc}",
                     duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
                     exit_code=None,
-                    metadata={"chainman_load_ms": 0.0, "validation_ms": 0.0},
+                    metadata={
+                        "engine_version": engine_version,
+                        "chainman_load_ms": 0.0,
+                        "validation_ms": 0.0,
+                    },
                 )
 
         if len(request.payload_bytes) < 80:
@@ -228,7 +280,11 @@ class KernelEngine:
                 reason=f"INVALID_BLOCK_PAYLOAD: expected >= 80 bytes, got {len(request.payload_bytes)}",
                 duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
                 exit_code=None,
-                metadata={"chainman_load_ms": 0.0, "validation_ms": 0.0},
+                metadata={
+                    "engine_version": engine_version,
+                    "chainman_load_ms": 0.0,
+                    "validation_ms": 0.0,
+                },
             )
 
         payload_block_hash = internal_hash_to_display(
@@ -274,6 +330,7 @@ class KernelEngine:
                         duration_ms=round((time.perf_counter() - t_total) * 1000.0, 3),
                         exit_code=None,
                         metadata={
+                            "engine_version": engine_version,
                             "chainman_load_ms": round(chainman_load_ms, 3),
                             "seed_load_ms": round(seed_load_ms, 3),
                             "validation_ms": 0.0,
@@ -302,6 +359,7 @@ class KernelEngine:
             post_tip = internal_hash_to_display(bytes(chainman.best_entry.block_hash))
 
             metadata: dict[str, Any] = {
+                "engine_version": engine_version,
                 "chainman_load_ms": round(chainman_load_ms, 3),
                 "seed_load_ms": round(seed_load_ms, 3),
                 "validation_ms": round(validation_ms, 3),
@@ -356,6 +414,7 @@ class KernelEngine:
                 raw_output=str(exc)[:4096],
                 exit_code=None,
                 metadata={
+                    "engine_version": engine_version,
                     "chainman_load_ms": round(chainman_load_ms, 3),
                     "seed_load_ms": round(seed_load_ms, 3),
                     "validation_ms": round(validation_ms, 3),

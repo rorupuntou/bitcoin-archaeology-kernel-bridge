@@ -19,3 +19,7 @@ package = false
 pythonpath = ["."]
 testpaths = ["tests", "test"]
 addopts = ["-v", "-ra"]
+markers = [
+    "kernel: tests exercising libbitcoinkernel without historical bitcoind subprocesses",
+    "historical: tests spawning historical Nix-built bitcoind subprocesses",
+]
