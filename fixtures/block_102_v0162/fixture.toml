@@ -1,0 +1,30 @@
+schema_version = 1
+id = "cve_2018_17144_block_102_v0_16_2"
+title = "Bloque 102 / v0.16.2: inflacion por entradas duplicadas (CVE-2018-17144)"
+mode = "block_chainstate"
+network = "regtest"
+
+[payload]
+kind = "file_hex"
+path = "fixtures/block_102_v0162/block102.hex"
+sha256 = "3373d4790976897e9a371b2a1ea6e410068ee56bd682cb5551d98d5445ee5a48"
+
+[chainstate_context]
+height = 102
+parent_hash = "33d167e7c2910a7515c72f0f3ce849b314035091c4e94e735849cc6886381861"
+utxo_seed = "fixtures/block_102_v0162/utxo_seed.toml"
+timeout_sec = 30
+
+[[expectations]]
+engine = "bitcoind_v0_16_2"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_16_3"
+expected = "fail"
+error_match = "bad-txns-inputs-duplicate"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+expected = "fail"
+error_match = "CONSENSUS"

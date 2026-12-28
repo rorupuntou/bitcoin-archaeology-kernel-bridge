@@ -1,0 +1,31 @@
+schema_version = 1
+id = "bip50_block_225430_bdb_locks"
+title = "Quiebre de locks BDB 4.8 (clase BIP-50 / bloque 225430) vs LevelDB / libbitcoinkernel"
+mode = "block_chainstate"
+network = "regtest"
+
+[payload]
+kind = "generator"
+generator = "fixtures.generators.bip50:build_lock_exhaustion_block"
+seed = 225430
+sha256 = "bbc397e458a25f6385d3d9dfd6e4916461efbff27d340a54268816ddfd3e6f98"
+
+[chainstate_context]
+height = 160
+parent_hash = "20d28abc91e61ca268b24817212eec52f073097d66fca21881c31fa6ee0b6688"
+utxo_seed = "fixtures/bip50/utxo_seed.toml"
+timeout_sec = 60
+engine_args = { bitcoind_v0_7_2 = ["-dbcache=25"] }
+
+[[expectations]]
+engine = "libbitcoinkernel"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_8_0"
+expected = "pass"
+
+[[expectations]]
+engine = "bitcoind_v0_7_2"
+expected = "fail"
+error_match = "Lock table is out of available"

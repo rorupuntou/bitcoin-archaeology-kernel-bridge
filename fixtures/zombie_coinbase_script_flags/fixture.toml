@@ -1,0 +1,43 @@
+schema_version = 1
+id = "zombie_coinbase_script_flags"
+title = "Zombie coinbase spend: divergencia de firma DER no estricta segun script flags"
+mode = "script"
+network = "mainnet"
+
+[payload]
+kind = "inline_hex"
+sha256 = "3b469aac45421770e50bf205726bd2177bb7bf7f503e306c1f908ef24176f058"
+data = "0100000001ebc18e3ca2d6e33a1ccd46ddde8c64224b2b07042b8c6f3e79e7a2c9649eff00000000004948304502210038ea59740da72eec2490a0b32fa6004139524fefba7e78c5d0aed40a5c07f39b02205b1adea529c3cc5cdbb900a8515d778b8e982d63b13386d955962a93f70cd27101ffffffff0200f9029500000000434104f36c67039006ec4ed2c885d7ab0763feb5deb9633cf63841474712e4cf0459356750185fc9d962d0f4a1e08e1a84f0c9a9f826ad067675403c19d752530492dcac00f90295000000004341048b48e109f432a490522f8d0e9e833443809f65b8aa2558b94c1c15eb0fd3e24f32d58a088a2b0e5e694d05e7b981e5c9750827646eb81debc816c3c667eea5fdac00000000"
+
+[script_context]
+input_index = 0
+amount_sats = 5000000000
+script_pubkey_hex = "41048b48e109f432a490522f8d0e9e833443809f65b8aa2558b94c1c15eb0fd3e24f32d58a088a2b0e5e694d05e7b981e5c9750827646eb81debc816c3c667eea5fdac"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+flags = ["NONE"]
+expected = "pass"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+flags = ["P2SH"]
+expected = "pass"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+flags = ["DERSIG"]
+expected = "fail"
+error_match = "SCRIPT_VERIFY_FAILED"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+flags = ["P2SH", "DERSIG"]
+expected = "fail"
+error_match = "SCRIPT_VERIFY_FAILED"
+
+[[expectations]]
+engine = "libbitcoinkernel"
+flags = ["ALL"]
+expected = "fail"
+error_match = "SCRIPT_VERIFY_FAILED"

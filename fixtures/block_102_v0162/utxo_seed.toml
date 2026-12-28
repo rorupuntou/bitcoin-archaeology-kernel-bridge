@@ -1,0 +1,6 @@
+kind = "generator"
+generator = "fixtures.generators.block102:build_seed_chain"
+seed = 102
+expected_height = 101
+blocks_sha256 = "9894c45ac2531adc3dfd45d6e8c9dc62553c49b67a555615d1af5d587bb02fc2"
+expected_tip_hash = "33d167e7c2910a7515c72f0f3ce849b314035091c4e94e735849cc6886381861"
