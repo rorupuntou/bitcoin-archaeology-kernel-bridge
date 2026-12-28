@@ -449,6 +449,8 @@ class HistoricalEngine:
                 cmd.append("-upnp=0")
             if allow_natpmp and "-natpmp" in supported_flags:
                 cmd.append("-natpmp=0")
+            if "-printtoconsole" in supported_flags:
+                cmd.append("-printtoconsole=0")
         else:
             if allow_upnp:
                 cmd.append("-upnp=0")
@@ -617,7 +619,7 @@ class HistoricalEngine:
             t_start = time.perf_counter()
             proc = subprocess.Popen(
                 cmd,
-                stdout=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
                 start_new_session=True,
             )
@@ -903,7 +905,7 @@ class HistoricalEngine:
                 )
                 proc = subprocess.Popen(
                     cmd,
-                    stdout=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL,
                     stderr=subprocess.PIPE,
                     start_new_session=True,
                 )
