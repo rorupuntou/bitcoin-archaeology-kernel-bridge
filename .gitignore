@@ -19,6 +19,7 @@ dist/
 node_*/
 data_*/
 .tmp_lab/
+.work_datadir/
 result
 result-*
 

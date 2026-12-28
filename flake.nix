@@ -73,9 +73,9 @@
             '';
           };
 
-          mkHistoricalBitcoinPreAutotools = { version, rev, hash, description, easyTestnetPow ? false }:
+          mkHistoricalBitcoinPreAutotools = { version, rev, hash, description, easyTestnetPow ? false, regtestCompat ? false }:
             legacyPkgs.stdenv.mkDerivation {
-              pname = if easyTestnetPow then "bitcoind-bip50sim" else "bitcoind";
+              pname = if regtestCompat then "bitcoind-regtest" else if easyTestnetPow then "bitcoind-bip50sim" else "bitcoind";
               inherit version;
               src = legacyPkgs.fetchFromGitHub {
                 owner = "bitcoin";
@@ -114,6 +114,16 @@
                 # ConnectBlock() 100% untouched.
                 substituteInPlace src/main.cpp \
                   --replace-fail "static CBigNum bnProofOfWorkLimit(~uint256(0) >> 32);" "static CBigNum bnProofOfWorkLimit(~uint256(0) >> 1);"
+              '' + legacyPkgs.lib.optionalString regtestCompat ''
+                # Differential regtest-compat harness ONLY (pre-v0.9 lacks -regtest):
+                # anchor -testnet on the canonical regtest genesis block (0f9188f1...)
+                # with easy PoW (0x207fffff) so libbitcoinkernel ChainType.REGTEST can
+                # share identical blocks while keeping BDB 4.8, set_lk_max_locks,
+                # blkindex.dat, LevelDB, and ConnectBlock() 100% untouched.
+                substituteInPlace src/main.cpp \
+                  --replace-fail "static CBigNum bnProofOfWorkLimit(~uint256(0) >> 32);" "static CBigNum bnProofOfWorkLimit(~uint256(0) >> 1);" \
+                  --replace-fail "000000000933ea01ad0ee984209779baaec3ced90fa3f408719526f8d77f4943" "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206" \
+                  --replace-fail "block.nNonce   = 414098458;" "block.nBits = 0x207fffff; block.nNonce = 2;"
               '';
               buildPhase = ''
                 mkdir -p src/obj
@@ -286,6 +296,20 @@
             hash = "sha256-iy4T0fV2C/vZtdiWq0m9OzDGE6K27uaLMcbwYOR/As0=";
             description = "Bitcoin v0.8.0 (LevelDB unmodified) with regtest-like testnet PoW for BIP-50 lock experiments";
             easyTestnetPow = true;
+          };
+          bitcoind-v0_7_2-regtest = mkHistoricalBitcoinPreAutotools {
+            version = "0.7.2";
+            rev = "v0.7.2";
+            hash = "sha256-d0ZBwGNc8JnVcGmt6qI5Uns+4bos34W+n7JgpRNWYkU=";
+            description = "Bitcoin v0.7.2 (BDB 4.8 unmodified) anchored on regtest genesis for libbitcoinkernel differential fixtures";
+            regtestCompat = true;
+          };
+          bitcoind-v0_8_0-regtest = mkHistoricalBitcoinPreAutotools {
+            version = "0.8.0";
+            rev = "v0.8.0";
+            hash = "sha256-iy4T0fV2C/vZtdiWq0m9OzDGE6K27uaLMcbwYOR/As0=";
+            description = "Bitcoin v0.8.0 (LevelDB unmodified) anchored on regtest genesis for libbitcoinkernel differential fixtures";
+            regtestCompat = true;
           };
 
           bitcoind-v0_9_3 = mkHistoricalBitcoin0910 {
